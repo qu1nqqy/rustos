@@ -56,7 +56,8 @@ fn test_find() {
 #[test_case]
 fn test_expected_commands_exist() {
     for name in [
-        "help", "echo", "clear", "history", "uptime", "date", "sleep", "exit", "reboot", "poweroff",
+        "help", "echo", "clear", "history", "uptime", "date", "pwd", "cd", "sleep", "exit",
+        "reboot", "poweroff",
     ] {
         assert!(find(name).is_some(), "{} missing", name);
     }
@@ -320,5 +321,121 @@ fn test_format_date_pads_day() {
     assert_eq!(
         format_date(&date, time::UTC),
         "Wed Sep  2 01:00:00 UTC 2026"
+    );
+}
+
+// pwd и cd: оболочка начинает в домашнем каталоге. Файловая система FS общая
+// для всех тестов, поэтому тесты её не меняют или возвращают как было
+
+#[test_case]
+fn test_pwd_starts_at_home() {
+    assert_eq!(run(&mut shell(), "pwd"), (0, "/home/user\n".into()));
+}
+
+#[test_case]
+fn test_cd_absolute() {
+    let mut shell = shell();
+    assert_eq!(run(&mut shell, "cd /usr/bin"), (0, String::new()));
+    assert_eq!(run(&mut shell, "pwd").1, "/usr/bin\n");
+}
+
+#[test_case]
+fn test_cd_relative_and_dotdot() {
+    let mut shell = shell();
+    run(&mut shell, "cd ..");
+    assert_eq!(run(&mut shell, "pwd").1, "/home\n");
+    run(&mut shell, "cd user/../../usr/./bin");
+    assert_eq!(run(&mut shell, "pwd").1, "/usr/bin\n");
+    run(&mut shell, "cd ../../../..");
+    assert_eq!(run(&mut shell, "pwd").1, "/\n");
+}
+
+#[test_case]
+fn test_cd_home() {
+    let mut shell = shell();
+    run(&mut shell, "cd /");
+    assert_eq!(run(&mut shell, "cd"), (0, String::new()));
+    assert_eq!(run(&mut shell, "pwd").1, "/home/user\n");
+    run(&mut shell, "cd /");
+    run(&mut shell, "cd ~");
+    assert_eq!(run(&mut shell, "pwd").1, "/home/user\n");
+}
+
+#[test_case]
+fn test_cd_tilde_path() {
+    let mut shell = shell();
+    run(&mut shell, "cd /");
+    assert_eq!(run(&mut shell, "cd ~/../../tmp").0, 0);
+    assert_eq!(run(&mut shell, "pwd").1, "/tmp\n");
+}
+
+#[test_case]
+fn test_cd_previous() {
+    let mut shell = shell();
+    run(&mut shell, "cd /etc");
+    run(&mut shell, "cd /var/log");
+    assert_eq!(run(&mut shell, "cd -"), (0, "/etc\n".into()));
+    assert_eq!(run(&mut shell, "cd -"), (0, "/var/log\n".into()));
+    assert_eq!(run(&mut shell, "pwd").1, "/var/log\n");
+}
+
+#[test_case]
+fn test_cd_previous_at_start_stays_home() {
+    let mut shell = shell();
+    assert_eq!(run(&mut shell, "cd -"), (0, "/home/user\n".into()));
+}
+
+#[test_case]
+fn test_cd_failure_keeps_directory() {
+    let mut shell = shell();
+    run(&mut shell, "cd /etc");
+    let (status, out) = run(&mut shell, "cd /nope");
+    assert_eq!(status, 1);
+    assert_eq!(out, "cd: /nope: No such file or directory\n");
+    assert_eq!(run(&mut shell, "pwd").1, "/etc\n");
+    // неудачный cd не меняет и предыдущий каталог
+    run(&mut shell, "cd /tmp");
+    assert_eq!(run(&mut shell, "cd -").1, "/etc\n");
+}
+
+#[test_case]
+fn test_cd_too_many_arguments() {
+    let mut shell = shell();
+    assert_eq!(
+        run(&mut shell, "cd /etc /tmp"),
+        (1, "cd: too many arguments\n".into())
+    );
+    assert_eq!(run(&mut shell, "pwd").1, "/home/user\n");
+}
+
+#[test_case]
+fn test_cd_not_a_directory() {
+    // единственный тест, который меняет FS: создаёт файл и удаляет его
+    let tmp = {
+        let mut fs = fs::FS.lock();
+        let tmp = fs.resolve(fs::ROOT, "/tmp", true).unwrap();
+        fs.create(tmp, "cd-test").unwrap();
+        tmp
+    };
+    let mut shell = shell();
+    let (status, out) = run(&mut shell, "cd /tmp/cd-test");
+    assert_eq!(status, 1);
+    assert_eq!(out, "cd: /tmp/cd-test: Not a directory\n");
+    assert_eq!(run(&mut shell, "pwd").1, "/home/user\n");
+    fs::FS.lock().unlink(tmp, "cd-test").unwrap();
+}
+
+#[test_case]
+fn test_cd_through_missing_name() {
+    let (status, out) = run(&mut shell(), "cd /etc/nope/..");
+    assert_eq!(status, 1);
+    assert_eq!(out, "cd: /etc/nope/..: No such file or directory\n");
+}
+
+#[test_case]
+fn test_echo_expands_tilde() {
+    assert_eq!(
+        run(&mut shell(), "echo ~ ~/x a~"),
+        (0, "/home/user /home/user/x a~\n".into())
     );
 }

@@ -149,3 +149,27 @@ fn test_sleep_waits() {
     // 200 мс - 20 тиков
     assert!(rustos::time::ticks() >= start + 20);
 }
+
+#[test_case]
+fn test_starts_in_home() {
+    run_shell(&[b"pwd\r", b"exit\r"]);
+    assert_rows_above_cursor(&[b"rustos$ exit", b"/home/user", b"rustos$ pwd"]);
+}
+
+#[test_case]
+fn test_cd_and_pwd() {
+    let session = run_shell(&[b"cd /usr/bin\r", b"cd ..\r", b"pwd\r", b"exit\r"]);
+    assert_eq!(session.status, 0);
+    assert_rows_above_cursor(&[b"rustos$ exit", b"/usr", b"rustos$ pwd", b"rustos$ cd .."]);
+}
+
+#[test_case]
+fn test_cd_error() {
+    let session = run_shell(&[b"cd /nope\r", b"exit\r"]);
+    assert_eq!(session.status, 1);
+    assert_rows_above_cursor(&[
+        b"rustos$ exit",
+        b"cd: /nope: No such file or directory",
+        b"rustos$ cd /nope",
+    ]);
+}

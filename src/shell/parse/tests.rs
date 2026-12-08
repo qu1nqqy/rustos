@@ -126,3 +126,29 @@ fn test_error_messages() {
         "trailing backslash"
     );
 }
+
+// expand_tilde
+
+fn tilde(word: &str) -> String {
+    expand_tilde(word.to_string(), "/home/user")
+}
+
+#[test_case]
+fn test_expand_tilde_alone() {
+    assert_eq!(tilde("~"), "/home/user");
+}
+
+#[test_case]
+fn test_expand_tilde_with_path() {
+    assert_eq!(tilde("~/notes"), "/home/user/notes");
+    assert_eq!(tilde("~/"), "/home/user/");
+}
+
+#[test_case]
+fn test_expand_tilde_only_at_start() {
+    assert_eq!(tilde("a~"), "a~");
+    assert_eq!(tilde("/tmp/~"), "/tmp/~");
+    assert_eq!(tilde("~user"), "~user");
+    assert_eq!(tilde("~~"), "~~");
+    assert_eq!(tilde(""), "");
+}
