@@ -1,5 +1,6 @@
 use super::{CommandResult, STATUS_USAGE, Shell};
 use crate::arch::x86_64::power;
+use crate::fs::{self, FsError, Kind};
 use crate::time;
 use alloc::boxed::Box;
 use core::fmt::Write;
@@ -71,6 +72,16 @@ pub const COMMANDS: &[Command] = &[
         name: "date",
         help: "print date and time (-u: UTC, +%s: Unix time)",
         run: Run::Sync(date),
+    },
+    Command {
+        name: "pwd",
+        help: "print the current directory",
+        run: Run::Sync(pwd),
+    },
+    Command {
+        name: "cd",
+        help: "change the current directory (no argument: home, -: previous)",
+        run: Run::Sync(cd),
     },
     // TODO (статья 13): uname - имя ОС, с -a ещё версия и архитектура
     // TODO: true и false - коды 0 и 1, пригодятся для && и ||
@@ -211,6 +222,54 @@ fn date(_shell: &mut Shell, args: &[&str], out: &mut dyn Write) -> CommandResult
     };
     writeln!(out, "{}", format_date(&time::now_in(tz), tz))?;
     Ok(0)
+}
+
+// TODO: добавить pwd -L и хранить логический путь с символическими ссылками
+fn pwd(shell: &mut Shell, _args: &[&str], out: &mut dyn Write) -> CommandResult {
+    match fs::FS.lock().path_of(shell.cwd) {
+        Ok(path) => {
+            writeln!(out, "{}", path)?;
+            Ok(0)
+        }
+        Err(error) => {
+            writeln!(out, "{}", error)?;
+            Ok(1)
+        }
+    }
+}
+
+// TODO: сравнить с Linux поведение cd и pwd после удаления текущего каталога
+fn cd(shell: &mut Shell, args: &[&str], out: &mut dyn Write) -> CommandResult {
+    let fs = fs::FS.lock();
+    let (name, target) = match args {
+        [] => (fs::HOME, fs.resolve(shell.cwd, fs::HOME, true)),
+        ["-"] => ("-", Ok(shell.previous_dir)),
+        [path] => (*path, fs.resolve(shell.cwd, path, true)),
+        _ => {
+            writeln!(out, "cd: too many arguments")?;
+            return Ok(1);
+        }
+    };
+    let dir = target.and_then(|dir| match fs.stat(dir)?.kind {
+        Kind::Dir => Ok(dir),
+        _ => Err(FsError::NotDir),
+    });
+    match dir {
+        Ok(dir) => {
+            shell.previous_dir = shell.cwd;
+            shell.cwd = dir;
+            if name == "-"
+                && let Ok(path) = fs.path_of(dir)
+            {
+                writeln!(out, "{}", path)?;
+            }
+            Ok(0)
+        }
+        Err(error) => {
+            writeln!(out, "cd: {}: {}", name, error)?;
+            Ok(1)
+        }
+    }
 }
 
 pub fn format_date(date: &time::DateTime, tz: time::TimeZone) -> alloc::string::String {
