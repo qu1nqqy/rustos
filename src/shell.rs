@@ -12,6 +12,7 @@ use alloc::vec::Vec;
 use core::fmt::{self, Write};
 
 // TODO: показывать текущий каталог в приглашении, используя ~ для домашнего
+// TODO: читать /etc/hostname и убирать перевод строки через trim_end(), чтобы получить rustos@rustos$
 const PROMPT: &str = "rustos$ ";
 
 pub const STATUS_NOT_FOUND: i32 = 127;

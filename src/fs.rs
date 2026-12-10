@@ -46,6 +46,8 @@ pub const OS_RELEASE: &str = concat!(
     env!("CARGO_PKG_VERSION"),
     "\"\n",
 );
+// TODO: добавить rootfs/etc/issue и включить его как /etc/issue в стандартное дерево
+// TODO: генерировать список из rootfs/ в build.rs, чтобы не перечислять файлы вручную
 pub const STANDARD_FILES: &[(&str, &[u8])] = &[
     ("/etc/hostname", include_bytes!("../rootfs/etc/hostname")),
     ("/etc/motd", include_bytes!("../rootfs/etc/motd")),

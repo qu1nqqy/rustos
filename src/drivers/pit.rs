@@ -10,6 +10,8 @@ const CHANNEL_0_PORT: u16 = 0x40;
 // 011 - режим 3 (прерывание раз в период), 0 - делитель двоичный
 const COMMAND_CHANNEL_0_SQUARE_WAVE: u8 = 0b0011_0110;
 
+// TODO: оценить, на сколько uptime разойдётся с часами за сутки при 1193182 / 11932 Гц
+// и можно ли выбрать частоту с меньшей погрешностью
 pub fn divisor(hz: u32) -> u16 {
     let hz = hz.clamp(1, BASE_FREQUENCY);
     let divisor = (BASE_FREQUENCY + hz / 2) / hz;
