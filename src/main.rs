@@ -6,15 +6,16 @@
 
 extern crate alloc;
 
+use alloc::string::String;
 use bootloader::{BootInfo, entry_point};
 use core::panic::PanicInfo;
 use rustos::arch::x86_64::power;
 use rustos::mm::allocator;
 use rustos::mm::paging::{self, BootInfoFrameAllocator};
-use rustos::println;
 use rustos::shell::Shell;
 use rustos::task::{Task, executor::Executor};
 use rustos::tty::Tty;
+use rustos::{fs, print, println};
 use x86_64::VirtAddr;
 
 // entry_point! проверяет сигнатуру kernel_main и сам объявляет _start,
@@ -36,7 +37,7 @@ fn kernel_main(boot_info: &'static BootInfo) -> ! {
     test_main();
 
     println!("rustos {}", env!("CARGO_PKG_VERSION"));
-    println!("type 'help' to list commands");
+    print_motd();
 
     // TODO: вывести, сколько тиков прошло от начала kernel_main до этого места.
     // Почему почти всегда 0 или 1?
@@ -50,6 +51,13 @@ async fn shell() {
     shell.run().await;
     println!("exit");
     power::poweroff();
+}
+
+fn print_motd() {
+    let motd = fs::read_file(&fs::FS.lock(), "/etc/motd");
+    if let Ok(motd) = motd {
+        print!("{}", String::from_utf8_lossy(&motd));
+    }
 }
 
 /// This function is called on panic.

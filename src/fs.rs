@@ -5,6 +5,8 @@ mod resolve;
 
 pub mod path;
 
+use alloc::vec;
+use alloc::vec::Vec;
 use lazy_static::lazy_static;
 use spin::Mutex;
 
@@ -25,7 +27,30 @@ pub const HOME: &str = "/home/user";
 pub const STANDARD_DIRS: &[&str] = &[
     "/etc", "/home", HOME, "/root", "/tmp", "/usr", "/usr/bin", "/var", "/var/log",
 ];
-
+/// Символические ссылки, которые есть по умолчанию
+pub const STANDARD_SYMLINKS: &[(&str, &str)] = &[("/bin", "usr/bin")];
+/// Содержимое `/etc/os-release`
+pub const OS_RELEASE: &str = concat!(
+    "NAME=\"",
+    env!("CARGO_PKG_NAME"),
+    "\"\n",
+    "VERSION=\"",
+    env!("CARGO_PKG_VERSION"),
+    "\"\n",
+    "ID=",
+    env!("CARGO_PKG_NAME"),
+    "\n",
+    "PRETTY_NAME=\"",
+    env!("CARGO_PKG_NAME"),
+    " ",
+    env!("CARGO_PKG_VERSION"),
+    "\"\n",
+);
+pub const STANDARD_FILES: &[(&str, &[u8])] = &[
+    ("/etc/hostname", include_bytes!("../rootfs/etc/hostname")),
+    ("/etc/motd", include_bytes!("../rootfs/etc/motd")),
+    ("/etc/os-release", OS_RELEASE.as_bytes()),
+];
 lazy_static! {
     pub static ref FS: Mutex<Filesystem> = Mutex::new(standard_tree());
 }
@@ -36,7 +61,24 @@ pub fn standard_tree() -> Filesystem {
         let (dir, name) = fs.resolve_parent(ROOT, path).expect("parent exists");
         fs.mkdir(dir, name).expect("standard directory");
     }
+    for (path, target) in STANDARD_SYMLINKS {
+        let (dir, name) = fs.resolve_parent(ROOT, path).expect("parent exists");
+        fs.symlink(dir, name, target).expect("standard symlink");
+    }
+    for (path, content) in STANDARD_FILES {
+        let (dir, name) = fs.resolve_parent(ROOT, path).expect("parent exists");
+        let file = fs.create(dir, name).expect("standard file");
+        fs.write(file, 0, content).expect("standard file content");
+    }
     fs
+}
+
+pub fn read_file(fs: &Filesystem, path: &str) -> Result<Vec<u8>> {
+    let file = fs.resolve(ROOT, path, true)?;
+    let mut content = vec![0; fs.stat(file)?.size];
+    let count = fs.read(file, 0, &mut content)?;
+    content.truncate(count);
+    Ok(content)
 }
 
 #[cfg(test)]
