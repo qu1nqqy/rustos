@@ -78,5 +78,16 @@ pub fn split(line: &str) -> Result<Vec<String>, ParseError> {
     Ok(words)
 }
 
+// TODO: в sh `'~'` в кавычках не раскрывается, а у нас раскрывается
+pub fn expand_tilde(word: String, home: &str) -> String {
+    if word == "~" || word.starts_with("~/") {
+        let mut expanded = String::from(home);
+        expanded.push_str(&word[1..]);
+        expanded
+    } else {
+        word
+    }
+}
+
 #[cfg(test)]
 mod tests;

@@ -29,6 +29,7 @@ impl InterruptIndex {
 // В двоичном виде это 0b1110_1000
 pub const PIC_1_MASK: u8 = !(1 << 0 | 1 << 1 | 1 << 2 | 1 << 4);
 // у второго PIC пока нет линий с обработчиками
+// TODO: разобрать маску 0x8e, которую BIOS оставлял во втором PIC, и выяснить, какие устройства подключены к этим IRQ
 pub const PIC_2_MASK: u8 = 0xff;
 
 pub static PICS: spin::Mutex<ChainedPics> =

@@ -14,6 +14,8 @@ extern crate alloc;
 pub mod arch;
 pub mod console;
 pub mod drivers;
+pub mod fs;
+pub mod kapi;
 pub mod mm;
 pub mod shell;
 pub mod task;

@@ -1,7 +1,10 @@
 use super::{CommandResult, STATUS_USAGE, Shell};
 use crate::arch::x86_64::power;
+use crate::fs;
+use crate::kapi;
 use crate::time;
 use alloc::boxed::Box;
+use alloc::string::String;
 use core::fmt::Write;
 use core::future::Future;
 use core::pin::Pin;
@@ -71,7 +74,20 @@ pub const COMMANDS: &[Command] = &[
         name: "date",
         help: "print date and time (-u: UTC, +%s: Unix time)",
         run: Run::Sync(date),
-    }, // TODO: uname - имя ОС, версия (env!("CARGO_PKG_VERSION")) и архитектура
+    },
+    Command {
+        name: "pwd",
+        help: "print the current directory",
+        run: Run::Sync(pwd),
+    },
+    Command {
+        name: "cd",
+        help: "change the current directory (no argument: home, -: previous)",
+        run: Run::Sync(cd),
+    },
+    // TODO (статья 13): uname - имя ОС, с -a ещё версия и архитектура
+    // TODO: true и false - коды 0 и 1, пригодятся для && и ||
+    // TODO: cal - календарь текущего месяца (days_in_month и weekday первого числа)
 ];
 
 pub fn find(name: &str) -> Option<&'static Command> {
@@ -114,6 +130,7 @@ fn history(shell: &mut Shell, _args: &[&str], out: &mut dyn Write) -> CommandRes
     Ok(0)
 }
 
+// TODO: uptime --raw - секунды с миллисекундами, `up 12.340 s` (Duration::subsec_millis)
 fn uptime(_shell: &mut Shell, _args: &[&str], out: &mut dyn Write) -> CommandResult {
     let seconds = time::uptime().as_secs();
     let (hours, minutes, seconds) = (seconds / 3600, (seconds / 60) % 60, seconds % 60);
@@ -190,6 +207,8 @@ fn poweroff(_shell: &mut Shell, _args: &[&str], _out: &mut dyn Write) -> Command
     power::poweroff();
 }
 
+// TODO: date -d @1793095200 - дата для заданного Unix-времени
+// TODO: date -s 2026-12-31T23:59:50 - установить время через set_time. Что делать с RTC?
 fn date(_shell: &mut Shell, args: &[&str], out: &mut dyn Write) -> CommandResult {
     let tz = match args {
         [] => time::LOCAL,
@@ -204,6 +223,45 @@ fn date(_shell: &mut Shell, args: &[&str], out: &mut dyn Write) -> CommandResult
         }
     };
     writeln!(out, "{}", format_date(&time::now_in(tz), tz))?;
+    Ok(0)
+}
+
+// TODO: добавить pwd -L и хранить логический путь с символическими ссылками
+fn pwd(_shell: &mut Shell, _args: &[&str], out: &mut dyn Write) -> CommandResult {
+    match kapi::getcwd() {
+        Ok(path) => {
+            writeln!(out, "{}", path)?;
+            Ok(0)
+        }
+        Err(error) => {
+            writeln!(out, "{}", error)?;
+            Ok(1)
+        }
+    }
+}
+
+// TODO: сравнить с Linux поведение cd и pwd после удаления текущего каталога
+fn cd(shell: &mut Shell, args: &[&str], out: &mut dyn Write) -> CommandResult {
+    let path = match args {
+        [] => String::from(fs::HOME),
+        ["-"] => shell.oldpwd.clone(),
+        [path] => String::from(*path),
+        _ => {
+            writeln!(out, "cd: too many arguments")?;
+            return Ok(1);
+        }
+    };
+    let previous = kapi::getcwd();
+    if let Err(error) = kapi::chdir(&path) {
+        writeln!(out, "cd: {}: {}", path, error)?;
+        return Ok(1);
+    }
+    if let Ok(previous) = previous {
+        shell.oldpwd = previous;
+    }
+    if args == ["-"] {
+        writeln!(out, "{}", path)?;
+    }
     Ok(0)
 }
 

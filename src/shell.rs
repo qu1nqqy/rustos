@@ -2,14 +2,18 @@ mod builtins;
 mod parse;
 
 pub use builtins::{COMMANDS, Command, CommandFuture, Run};
-pub use parse::{ParseError, split};
+pub use parse::{ParseError, expand_tilde, split};
 
 use crate::console::Console;
+use crate::fs;
+use crate::kapi;
 use crate::tty::{ReadLine, Tty};
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt::{self, Write};
 
+// TODO: показывать текущий каталог в приглашении, используя ~ для домашнего
+// TODO: читать /etc/hostname и убирать перевод строки через trim_end(), чтобы получить rustos@rustos$
 const PROMPT: &str = "rustos$ ";
 
 pub const STATUS_NOT_FOUND: i32 = 127;
@@ -20,14 +24,17 @@ pub struct Shell {
     tty: Tty,
     status: i32,
     exit_requested: bool,
+    oldpwd: String,
 }
 
 impl Shell {
     pub fn new(tty: Tty) -> Self {
+        let _ = kapi::chdir(fs::HOME);
         Shell {
             tty,
             status: 0,
             exit_requested: false,
+            oldpwd: String::from(fs::HOME),
         }
     }
 
@@ -44,6 +51,7 @@ impl Shell {
     }
 
     pub async fn execute(&mut self, line: &str, out: &mut dyn Write) -> i32 {
+        // TODO: заменять $? на код последней команды, чтобы работал `echo $?`
         let words = match split(line) {
             Ok(words) => words,
             Err(e) => {
@@ -51,7 +59,11 @@ impl Shell {
                 return STATUS_USAGE;
             }
         };
-
+        let words: Vec<String> = words
+            .into_iter()
+            .map(|word| expand_tilde(word, fs::HOME))
+            .collect();
+        // пустая строка ничего не делает и не меняет $?
         let Some((name, args)) = words.split_first() else {
             return self.status;
         };
