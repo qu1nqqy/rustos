@@ -1,8 +1,10 @@
 use super::{CommandResult, STATUS_USAGE, Shell};
 use crate::arch::x86_64::power;
-use crate::fs::{self, FsError, Kind};
+use crate::fs;
+use crate::kapi;
 use crate::time;
 use alloc::boxed::Box;
+use alloc::string::String;
 use core::fmt::Write;
 use core::future::Future;
 use core::pin::Pin;
@@ -225,8 +227,8 @@ fn date(_shell: &mut Shell, args: &[&str], out: &mut dyn Write) -> CommandResult
 }
 
 // TODO: добавить pwd -L и хранить логический путь с символическими ссылками
-fn pwd(shell: &mut Shell, _args: &[&str], out: &mut dyn Write) -> CommandResult {
-    match fs::FS.lock().path_of(shell.cwd) {
+fn pwd(_shell: &mut Shell, _args: &[&str], out: &mut dyn Write) -> CommandResult {
+    match kapi::getcwd() {
         Ok(path) => {
             writeln!(out, "{}", path)?;
             Ok(0)
@@ -240,36 +242,27 @@ fn pwd(shell: &mut Shell, _args: &[&str], out: &mut dyn Write) -> CommandResult 
 
 // TODO: сравнить с Linux поведение cd и pwd после удаления текущего каталога
 fn cd(shell: &mut Shell, args: &[&str], out: &mut dyn Write) -> CommandResult {
-    let fs = fs::FS.lock();
-    let (name, target) = match args {
-        [] => (fs::HOME, fs.resolve(shell.cwd, fs::HOME, true)),
-        ["-"] => ("-", Ok(shell.previous_dir)),
-        [path] => (*path, fs.resolve(shell.cwd, path, true)),
+    let path = match args {
+        [] => String::from(fs::HOME),
+        ["-"] => shell.oldpwd.clone(),
+        [path] => String::from(*path),
         _ => {
             writeln!(out, "cd: too many arguments")?;
             return Ok(1);
         }
     };
-    let dir = target.and_then(|dir| match fs.stat(dir)?.kind {
-        Kind::Dir => Ok(dir),
-        _ => Err(FsError::NotDir),
-    });
-    match dir {
-        Ok(dir) => {
-            shell.previous_dir = shell.cwd;
-            shell.cwd = dir;
-            if name == "-"
-                && let Ok(path) = fs.path_of(dir)
-            {
-                writeln!(out, "{}", path)?;
-            }
-            Ok(0)
-        }
-        Err(error) => {
-            writeln!(out, "cd: {}: {}", name, error)?;
-            Ok(1)
-        }
+    let previous = kapi::getcwd();
+    if let Err(error) = kapi::chdir(&path) {
+        writeln!(out, "cd: {}: {}", path, error)?;
+        return Ok(1);
     }
+    if let Ok(previous) = previous {
+        shell.oldpwd = previous;
+    }
+    if args == ["-"] {
+        writeln!(out, "{}", path)?;
+    }
+    Ok(0)
 }
 
 pub fn format_date(date: &time::DateTime, tz: time::TimeZone) -> alloc::string::String {

@@ -46,6 +46,7 @@ impl Filesystem {
         let inode = Inode {
             data,
             nlink,
+            open: 0,
             mtime: now,
             ctime: now,
         };
@@ -143,9 +144,7 @@ impl Filesystem {
         let inode = self.inode_mut(ino)?;
         inode.nlink -= 1;
         inode.ctime = now;
-        if inode.nlink == 0 {
-            self.inodes.remove(&ino);
-        }
+        self.free_if_unused(ino);
         Ok(())
     }
 
@@ -156,8 +155,31 @@ impl Filesystem {
         }
         self.remove_entry(dir, name);
         self.inode_mut(dir)?.nlink -= 1;
-        self.inodes.remove(&ino);
+        self.inode_mut(ino)?.nlink = 0;
+        self.free_if_unused(ino);
         Ok(())
+    }
+
+    pub fn retain(&mut self, ino: Ino) -> Result<()> {
+        self.inode_mut(ino)?.open += 1;
+        Ok(())
+    }
+
+    pub fn release(&mut self, ino: Ino) -> Result<()> {
+        let inode = self.inode_mut(ino)?;
+        inode.open = inode.open.checked_sub(1).ok_or(FsError::Invalid)?;
+        self.free_if_unused(ino);
+        Ok(())
+    }
+
+    fn free_if_unused(&mut self, ino: Ino) {
+        let unused = self
+            .inodes
+            .get(&ino)
+            .is_some_and(|inode| inode.nlink == 0 && inode.open == 0);
+        if unused {
+            self.inodes.remove(&ino);
+        }
     }
 
     // TODO: добавить atime и проверить, как &mut self повлияет на чтение

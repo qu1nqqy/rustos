@@ -5,7 +5,8 @@ pub use builtins::{COMMANDS, Command, CommandFuture, Run};
 pub use parse::{ParseError, expand_tilde, split};
 
 use crate::console::Console;
-use crate::fs::{self, Ino};
+use crate::fs;
+use crate::kapi;
 use crate::tty::{ReadLine, Tty};
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -23,22 +24,17 @@ pub struct Shell {
     tty: Tty,
     status: i32,
     exit_requested: bool,
-    cwd: Ino,
-    previous_dir: Ino,
+    oldpwd: String,
 }
 
 impl Shell {
     pub fn new(tty: Tty) -> Self {
-        let home = fs::FS
-            .lock()
-            .resolve(fs::ROOT, fs::HOME, true)
-            .unwrap_or(fs::ROOT);
+        let _ = kapi::chdir(fs::HOME);
         Shell {
             tty,
             status: 0,
             exit_requested: false,
-            cwd: home,
-            previous_dir: home,
+            oldpwd: String::from(fs::HOME),
         }
     }
 
