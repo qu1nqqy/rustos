@@ -533,3 +533,65 @@ fn test_check_name() {
     assert_eq!(check_name(&"я".repeat(127)), Ok(()));
     assert_eq!(check_name(&"я".repeat(128)), Err(NameTooLong));
 }
+
+// открытые inode
+
+#[test_case]
+fn test_unlinked_open_file_stays() {
+    let mut fs = new_fs();
+    let file = fs.create(ROOT, "a").unwrap();
+    fs.write(file, 0, b"still here").unwrap();
+    fs.retain(file).unwrap();
+    fs.unlink(ROOT, "a").unwrap();
+    // имени нет, но открытый файл можно дочитать
+    assert_eq!(fs.lookup(ROOT, "a"), Err(NotFound));
+    assert_eq!(fs.stat(file).unwrap().nlink, 0);
+    assert_eq!(content(&fs, file), b"still here");
+    fs.release(file).unwrap();
+    assert_eq!(fs.stat(file), Err(NotFound));
+    assert_eq!(fs.inode_count(), 1);
+}
+
+#[test_case]
+fn test_release_keeps_file_with_names() {
+    let mut fs = new_fs();
+    let file = fs.create(ROOT, "a").unwrap();
+    fs.retain(file).unwrap();
+    fs.release(file).unwrap();
+    assert_eq!(fs.lookup(ROOT, "a"), Ok(file));
+}
+
+#[test_case]
+fn test_retain_counts() {
+    let mut fs = new_fs();
+    let file = fs.create(ROOT, "a").unwrap();
+    fs.retain(file).unwrap();
+    fs.retain(file).unwrap();
+    fs.unlink(ROOT, "a").unwrap();
+    fs.release(file).unwrap();
+    assert!(fs.stat(file).is_ok());
+    fs.release(file).unwrap();
+    assert_eq!(fs.stat(file), Err(NotFound));
+}
+
+#[test_case]
+fn test_release_errors() {
+    let mut fs = new_fs();
+    let file = fs.create(ROOT, "a").unwrap();
+    assert_eq!(fs.release(file), Err(Invalid));
+    assert_eq!(fs.release(999), Err(NotFound));
+    assert_eq!(fs.retain(999), Err(NotFound));
+    assert_eq!(fs.lookup(ROOT, "a"), Ok(file));
+}
+
+#[test_case]
+fn test_removed_open_directory_stays() {
+    let mut fs = new_fs();
+    let dir = fs.mkdir(ROOT, "dir").unwrap();
+    fs.retain(dir).unwrap();
+    fs.rmdir(ROOT, "dir").unwrap();
+    assert_eq!(fs.stat(dir).unwrap().nlink, 0);
+    assert_eq!(fs.stat(ROOT).unwrap().nlink, 2);
+    fs.release(dir).unwrap();
+    assert_eq!(fs.stat(dir), Err(NotFound));
+}
