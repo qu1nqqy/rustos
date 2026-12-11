@@ -134,6 +134,59 @@ impl Filesystem {
         Ok(())
     }
 
+    pub fn rename(&mut self, from: Ino, old: &str, to: Ino, new: &str) -> Result<()> {
+        let ino = self.existing_entry(from, old)?;
+        check_name(new)?;
+        if matches!(new, "." | "..") {
+            return Err(FsError::Invalid);
+        }
+        let replaced = self.entries(to)?.get(new).copied();
+        if replaced == Some(ino) {
+            return Ok(());
+        }
+        let is_dir = self.inode(ino)?.kind() == Kind::Dir;
+        if is_dir {
+            let mut ancestor = to;
+            loop {
+                if ancestor == ino {
+                    return Err(FsError::Invalid);
+                }
+                let parent = self.lookup(ancestor, "..")?;
+                if parent == ancestor {
+                    break;
+                }
+                ancestor = parent;
+            }
+        }
+        if let Some(target) = replaced {
+            match (is_dir, self.inode(target)?.kind()) {
+                (true, Kind::Dir) => self.rmdir(to, new)?,
+                (true, _) => return Err(FsError::NotDir),
+                (false, Kind::Dir) => return Err(FsError::IsDir),
+                (false, _) => self.unlink(to, new)?,
+            }
+        }
+        self.remove_entry(from, old);
+        self.insert_entry(to, new, ino);
+        if is_dir && from != to {
+            self.inode_mut(from)?.nlink -= 1;
+            self.inode_mut(to)?.nlink += 1;
+            if let Data::Dir { parent, .. } = &mut self.inode_mut(ino)?.data {
+                *parent = to;
+            }
+        }
+        let now = (self.clock)();
+        self.inode_mut(ino)?.ctime = now;
+        Ok(())
+    }
+
+    // TODO: добавить set_times для touch -d, обновляя ctime текущим временем
+    pub fn touch(&mut self, ino: Ino) -> Result<()> {
+        let now = (self.clock)();
+        self.inode_mut(ino)?.modified(now);
+        Ok(())
+    }
+
     pub fn unlink(&mut self, dir: Ino, name: &str) -> Result<()> {
         let ino = self.existing_entry(dir, name)?;
         if self.inode(ino)?.kind() == Kind::Dir {
@@ -214,7 +267,6 @@ impl Filesystem {
         Ok(data.len())
     }
 
-    // TODO: добавить set_times для touch -d, обновляя ctime текущим временем
     pub fn truncate(&mut self, ino: Ino, len: usize) -> Result<()> {
         let now = (self.clock)();
         let inode = self.inode_mut(ino)?;

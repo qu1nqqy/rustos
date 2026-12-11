@@ -91,11 +91,15 @@ pub const COMMANDS: &[Command] = &[
 ];
 
 pub fn find(name: &str) -> Option<&'static Command> {
-    COMMANDS.iter().find(|command| command.name == name)
+    commands().find(|command| command.name == name)
+}
+
+fn commands() -> impl Iterator<Item = &'static Command> {
+    COMMANDS.iter().chain(crate::bin::COMMANDS)
 }
 
 fn help(_shell: &mut Shell, _args: &[&str], out: &mut dyn Write) -> CommandResult {
-    for command in COMMANDS {
+    for command in commands() {
         writeln!(out, "{:<10} {}", command.name, command.help)?;
     }
     Ok(0)

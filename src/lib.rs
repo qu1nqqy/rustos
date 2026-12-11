@@ -12,6 +12,7 @@ extern crate bootloader as _;
 extern crate alloc;
 
 pub mod arch;
+pub mod bin;
 pub mod console;
 pub mod drivers;
 pub mod fs;
