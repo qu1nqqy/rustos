@@ -186,3 +186,35 @@ fn test_history_command_shows_entered_lines() {
     assert_eq!(screen_row(last - 3), "    1  echo one");
     assert_eq!(screen_row(last - 2), "    2  history");
 }
+
+#[test_case]
+fn pipeline_and_redirect_preserve_bytes() {
+    let source = "/tmp/ch12-source";
+    let target = "/tmp/ch12-target";
+    let fd = kapi::open(source, kapi::Flags::WRITE | kapi::Flags::CREATE).unwrap();
+    kapi::write_all(fd, b"\xffone\n").unwrap();
+    kapi::close(fd).unwrap();
+    let mut shell = shell();
+    assert_eq!(
+        execute(&mut shell, "echo old contents >/tmp/ch12-target").0,
+        0
+    );
+    assert_eq!(
+        execute(&mut shell, "cat </tmp/ch12-source|cat >/tmp/ch12-target").0,
+        0
+    );
+    assert_eq!(execute(&mut shell, "echo two >>/tmp/ch12-target").0, 0);
+    assert_eq!(kapi::read_to_end(target).unwrap(), b"\xffone\ntwo\n");
+    kapi::unlink(source).unwrap();
+    kapi::unlink(target).unwrap();
+}
+
+#[test_case]
+fn cat_collects_terminal_lines_until_eof() {
+    let mut keys = line("hello");
+    keys.push(Key::Ctrl('d'));
+    let mut shell = shell_with_keys(keys);
+    assert_eq!(execute(&mut shell, "cat >/tmp/ch12-tty").0, 0);
+    assert_eq!(kapi::read_to_end("/tmp/ch12-tty").unwrap(), b"hello\n");
+    kapi::unlink("/tmp/ch12-tty").unwrap();
+}
