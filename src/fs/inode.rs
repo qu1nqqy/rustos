@@ -15,6 +15,8 @@ pub enum Kind {
 pub enum Data {
     /// Байты файла
     File(Vec<u8>),
+    /// Виртуальный файл
+    Generated(fn() -> Vec<u8>),
     /// Записи каталога
     Dir {
         entries: BTreeMap<String, Ino>,
@@ -50,7 +52,7 @@ pub struct Stat {
 impl Inode {
     pub fn kind(&self) -> Kind {
         match self.data {
-            Data::File(_) => Kind::File,
+            Data::File(_) | Data::Generated(_) => Kind::File,
             Data::Dir { .. } => Kind::Dir,
             Data::Symlink(_) => Kind::Symlink,
         }
@@ -59,6 +61,7 @@ impl Inode {
     pub fn size(&self) -> usize {
         match &self.data {
             Data::File(data) => data.len(),
+            Data::Generated(_) => 0,
             // TODO: посчитать размер записей ext2 с заголовками и выравниванием
             Data::Dir { entries, .. } => entries.len(),
             Data::Symlink(target) => target.len(),

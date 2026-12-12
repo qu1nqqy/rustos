@@ -62,6 +62,7 @@ enum Handle {
         ino: Ino,
         offset: usize,
         flags: Flags,
+        snapshot: Option<Vec<u8>>,
     },
 }
 
@@ -70,6 +71,7 @@ enum Handle {
 /// Методы получают файловую систему параметром, поэтому
 /// процесс можно проверить тестами на мок-файловой системе
 pub struct Process {
+    pid: crate::proc::Pid,
     cwd: Ino,
     files: Vec<Option<Handle>>,
 }
@@ -81,7 +83,15 @@ impl Process {
         for _ in [STDIN, STDOUT, STDERR] {
             files.push(Some(Handle::Terminal));
         }
-        Process { cwd, files }
+        Process {
+            pid: crate::proc::SHELL.pid,
+            cwd,
+            files,
+        }
+    }
+
+    pub fn pid(&self) -> crate::proc::Pid {
+        self.pid
     }
 
     pub fn cwd(&self) -> Ino {
@@ -125,6 +135,9 @@ impl Process {
         if fs.stat(file)?.kind == Kind::Dir && flags.contains(Flags::WRITE) {
             return Err(FsError::IsDir.into());
         }
+        if flags.contains(Flags::WRITE) && fs.is_generated(file)? {
+            return Err(FsError::NotPermitted.into());
+        }
         if flags.contains(Flags::WRITE | Flags::TRUNCATE) {
             fs.truncate(file, 0)?;
         }
@@ -133,6 +146,7 @@ impl Process {
             ino: file,
             offset: 0,
             flags,
+            snapshot: fs.snapshot(file)?,
         };
         if fd == self.files.len() {
             self.files.push(Some(handle));
@@ -176,13 +190,24 @@ impl Process {
     // TODO: добавить lseek для смены позиции, включая смещение за конец файла
     pub fn read(&mut self, fs: &Filesystem, fd: Fd, buf: &mut [u8]) -> Result<usize> {
         match self.handle_mut(fd)? {
-            // TODO (статья 12): чтение строк с клавиатуры
+            // TODO: связать чтение дескриптора терминала с Tty, когда kapi поддержит асинхронный ввод
             Handle::Terminal => Ok(0),
-            Handle::File { ino, offset, flags } => {
+            Handle::File {
+                ino,
+                offset,
+                flags,
+                snapshot,
+            } => {
                 if !flags.contains(Flags::READ) {
                     return Err(Error::BadFd);
                 }
-                let count = fs.read(*ino, *offset, buf)?;
+                let count = if let Some(bytes) = snapshot {
+                    let count = buf.len().min(bytes.len() - *offset);
+                    buf[..count].copy_from_slice(&bytes[*offset..*offset + count]);
+                    count
+                } else {
+                    fs.read(*ino, *offset, buf)?
+                };
                 *offset += count;
                 Ok(count)
             }
@@ -195,7 +220,9 @@ impl Process {
                 crate::print!("{}", String::from_utf8_lossy(data));
                 Ok(data.len())
             }
-            Handle::File { ino, offset, flags } => {
+            Handle::File {
+                ino, offset, flags, ..
+            } => {
                 if !flags.contains(Flags::WRITE) {
                     return Err(Error::BadFd);
                 }

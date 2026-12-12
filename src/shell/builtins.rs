@@ -85,17 +85,20 @@ pub const COMMANDS: &[Command] = &[
         help: "change the current directory (no argument: home, -: previous)",
         run: Run::Sync(cd),
     },
-    // TODO (статья 13): uname - имя ОС, с -a ещё версия и архитектура
     // TODO: true и false - коды 0 и 1, пригодятся для && и ||
     // TODO: cal - календарь текущего месяца (days_in_month и weekday первого числа)
 ];
 
 pub fn find(name: &str) -> Option<&'static Command> {
-    COMMANDS.iter().find(|command| command.name == name)
+    commands().find(|command| command.name == name)
+}
+
+fn commands() -> impl Iterator<Item = &'static Command> {
+    COMMANDS.iter().chain(crate::bin::commands())
 }
 
 fn help(_shell: &mut Shell, _args: &[&str], out: &mut dyn Write) -> CommandResult {
-    for command in COMMANDS {
+    for command in commands() {
         writeln!(out, "{:<10} {}", command.name, command.help)?;
     }
     Ok(0)

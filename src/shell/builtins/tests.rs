@@ -67,8 +67,8 @@ fn test_expected_commands_exist() {
 fn test_help_lists_every_command() {
     let (status, out) = run(&mut shell(), "help");
     assert_eq!(status, 0);
-    assert_eq!(out.lines().count(), COMMANDS.len());
-    for (line, command) in out.lines().zip(COMMANDS) {
+    assert_eq!(out.lines().count(), commands().count());
+    for (line, command) in out.lines().zip(commands()) {
         assert!(line.starts_with(command.name));
         assert!(line.ends_with(command.help));
     }

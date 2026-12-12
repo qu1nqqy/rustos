@@ -186,3 +186,77 @@ fn test_history_command_shows_entered_lines() {
     assert_eq!(screen_row(last - 3), "    1  echo one");
     assert_eq!(screen_row(last - 2), "    2  history");
 }
+
+#[test_case]
+fn pipeline_and_redirect_preserve_bytes() {
+    let source = "/tmp/ch12-source";
+    let target = "/tmp/ch12-target";
+    let fd = kapi::open(source, kapi::Flags::WRITE | kapi::Flags::CREATE).unwrap();
+    kapi::write_all(fd, b"\xffone\n").unwrap();
+    kapi::close(fd).unwrap();
+    let mut shell = shell();
+    assert_eq!(
+        execute(&mut shell, "echo old contents >/tmp/ch12-target").0,
+        0
+    );
+    assert_eq!(
+        execute(&mut shell, "cat </tmp/ch12-source|cat >/tmp/ch12-target").0,
+        0
+    );
+    assert_eq!(execute(&mut shell, "echo two >>/tmp/ch12-target").0, 0);
+    assert_eq!(kapi::read_to_end(target).unwrap(), b"\xffone\ntwo\n");
+    kapi::unlink(source).unwrap();
+    kapi::unlink(target).unwrap();
+}
+
+#[test_case]
+fn cat_collects_terminal_lines_until_eof() {
+    let mut keys = line("hello");
+    keys.push(Key::Ctrl('d'));
+    let mut shell = shell_with_keys(keys);
+    assert_eq!(execute(&mut shell, "cat >/tmp/ch12-tty").0, 0);
+    assert_eq!(kapi::read_to_end("/tmp/ch12-tty").unwrap(), b"hello\n");
+    kapi::unlink("/tmp/ch12-tty").unwrap();
+}
+
+#[test_case]
+fn pid_expands_with_shell_quoting_and_matches_proc() {
+    let (status, out) = execute(&mut shell(), r#"echo $$ "$$" '$$' \$$"#);
+    assert_eq!(status, 0);
+    let pid = kapi::getpid();
+    assert_eq!(out, alloc::format!("{pid} {pid} $$ $$\n"));
+    let (status, out) = execute(&mut shell(), "cat /proc/$$/status");
+    assert_eq!(status, 0);
+    assert_eq!(out, alloc::format!("Name:\tshell\nPid:\t{pid}\n"));
+    assert_eq!(execute(&mut shell(), "cat /proc/self/status"), (0, out));
+    assert_eq!(
+        kapi::readlink("/proc/self").unwrap(),
+        alloc::format!("{pid}")
+    );
+}
+
+#[test_case]
+fn filters_read_pipes_and_preserve_line_endings() {
+    let mut shell = shell();
+    let command = "echo 'first
+second
+third' | tail -n 2 | head -n 1 | grep second | wc";
+    assert_eq!(execute(&mut shell, command), (0, "1 1 7\n".to_string()));
+    assert_eq!(execute(&mut shell, "echo nope | grep yes").0, 1);
+    assert_eq!(execute(&mut shell, "echo -n word | head -n 1").1, "word");
+}
+
+#[test_case]
+fn find_matches_basename_and_man_loads_embedded_page() {
+    let mut shell = shell();
+    assert_eq!(
+        execute(&mut shell, "find /etc -name 'os-?e*'"),
+        (0, "/etc/os-release\n".to_string())
+    );
+    assert!(execute(&mut shell, "man grep").1.contains("SYNOPSIS"));
+    let (status, page) = execute(&mut shell, "man date");
+    assert_eq!(status, 0);
+    assert!(page.contains("DESCRIPTION"));
+    assert!(page.contains("print date and time"));
+    assert_eq!(execute(&mut shell, "man missing").0, 1);
+}

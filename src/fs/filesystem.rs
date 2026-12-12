@@ -104,6 +104,21 @@ impl Filesystem {
         self.add(dir, name, Data::File(Vec::new()))
     }
 
+    pub fn generated(&mut self, dir: Ino, name: &str, render: fn() -> Vec<u8>) -> Result<Ino> {
+        self.add(dir, name, Data::Generated(render))
+    }
+
+    pub fn snapshot(&self, ino: Ino) -> Result<Option<Vec<u8>>> {
+        Ok(match self.inode(ino)?.data {
+            Data::Generated(render) => Some(render()),
+            _ => None,
+        })
+    }
+
+    pub fn is_generated(&self, ino: Ino) -> Result<bool> {
+        Ok(matches!(self.inode(ino)?.data, Data::Generated(_)))
+    }
+
     pub fn mkdir(&mut self, dir: Ino, name: &str) -> Result<Ino> {
         let data = Data::Dir {
             entries: BTreeMap::new(),
@@ -131,6 +146,59 @@ impl Filesystem {
         let inode = self.inode_mut(target)?;
         inode.nlink += 1;
         inode.ctime = now;
+        Ok(())
+    }
+
+    pub fn rename(&mut self, from: Ino, old: &str, to: Ino, new: &str) -> Result<()> {
+        let ino = self.existing_entry(from, old)?;
+        check_name(new)?;
+        if matches!(new, "." | "..") {
+            return Err(FsError::Invalid);
+        }
+        let replaced = self.entries(to)?.get(new).copied();
+        if replaced == Some(ino) {
+            return Ok(());
+        }
+        let is_dir = self.inode(ino)?.kind() == Kind::Dir;
+        if is_dir {
+            let mut ancestor = to;
+            loop {
+                if ancestor == ino {
+                    return Err(FsError::Invalid);
+                }
+                let parent = self.lookup(ancestor, "..")?;
+                if parent == ancestor {
+                    break;
+                }
+                ancestor = parent;
+            }
+        }
+        if let Some(target) = replaced {
+            match (is_dir, self.inode(target)?.kind()) {
+                (true, Kind::Dir) => self.rmdir(to, new)?,
+                (true, _) => return Err(FsError::NotDir),
+                (false, Kind::Dir) => return Err(FsError::IsDir),
+                (false, _) => self.unlink(to, new)?,
+            }
+        }
+        self.remove_entry(from, old);
+        self.insert_entry(to, new, ino);
+        if is_dir && from != to {
+            self.inode_mut(from)?.nlink -= 1;
+            self.inode_mut(to)?.nlink += 1;
+            if let Data::Dir { parent, .. } = &mut self.inode_mut(ino)?.data {
+                *parent = to;
+            }
+        }
+        let now = (self.clock)();
+        self.inode_mut(ino)?.ctime = now;
+        Ok(())
+    }
+
+    // TODO: добавить set_times для touch -d, обновляя ctime текущим временем
+    pub fn touch(&mut self, ino: Ino) -> Result<()> {
+        let now = (self.clock)();
+        self.inode_mut(ino)?.modified(now);
         Ok(())
     }
 
@@ -184,8 +252,13 @@ impl Filesystem {
 
     // TODO: добавить atime и проверить, как &mut self повлияет на чтение
     pub fn read(&self, ino: Ino, offset: usize, buf: &mut [u8]) -> Result<usize> {
+        let generated;
         let content = match &self.inode(ino)?.data {
             Data::File(content) => content,
+            Data::Generated(render) => {
+                generated = render();
+                &generated
+            }
             Data::Dir { .. } => return Err(FsError::IsDir),
             Data::Symlink(_) => return Err(FsError::Invalid),
         };
@@ -202,6 +275,7 @@ impl Filesystem {
         let inode = self.inode_mut(ino)?;
         let content = match &mut inode.data {
             Data::File(content) => content,
+            Data::Generated(_) => return Err(FsError::NotPermitted),
             Data::Dir { .. } => return Err(FsError::IsDir),
             Data::Symlink(_) => return Err(FsError::Invalid),
         };
@@ -214,12 +288,12 @@ impl Filesystem {
         Ok(data.len())
     }
 
-    // TODO: добавить set_times для touch -d, обновляя ctime текущим временем
     pub fn truncate(&mut self, ino: Ino, len: usize) -> Result<()> {
         let now = (self.clock)();
         let inode = self.inode_mut(ino)?;
         match &mut inode.data {
             Data::File(content) => content.resize(len, 0),
+            Data::Generated(_) => return Err(FsError::NotPermitted),
             Data::Dir { .. } => return Err(FsError::IsDir),
             Data::Symlink(_) => return Err(FsError::Invalid),
         }

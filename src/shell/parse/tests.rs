@@ -152,3 +152,20 @@ fn test_expand_tilde_only_at_start() {
     assert_eq!(tilde("~~"), "~~");
     assert_eq!(tilde(""), "");
 }
+
+#[test_case]
+fn pipeline_distinguishes_quoted_and_adjacent_operators() {
+    let stages = pipeline(r#"echo "a|b" \> | cat <in >>out"#, "1")
+        .ok()
+        .unwrap();
+    assert_eq!(stages.len(), 2);
+    assert_eq!(stages[0].words, ["echo", "a|b", ">"]);
+    assert_eq!(stages[1].input.as_deref(), Some("in"));
+    assert_eq!(
+        stages[1].output.as_ref().map(|(p, a)| (p.as_str(), *a)),
+        Some(("out", true))
+    );
+    for line in ["| cat", "echo |", "cat >", "echo >a >>b"] {
+        assert!(matches!(pipeline(line, "1"), Err(ParseError::Syntax)));
+    }
+}
