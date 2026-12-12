@@ -5,6 +5,7 @@ mod process;
 
 use crate::fs::{self, Filesystem};
 pub use crate::fs::{FsError, Ino, Kind, Stat};
+pub use crate::proc::Pid;
 use alloc::string::String;
 use alloc::vec::Vec;
 pub use error::{Error, Result};
@@ -34,6 +35,10 @@ pub fn system_info() -> SystemInfo {
         release: env!("CARGO_PKG_VERSION"),
         machine: "x86_64",
     }
+}
+
+pub fn getpid() -> Pid {
+    CURRENT.lock().pid()
 }
 
 pub fn open(path: &str, flags: Flags) -> Result<Fd> {

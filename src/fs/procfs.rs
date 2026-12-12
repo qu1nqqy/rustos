@@ -1,5 +1,6 @@
 use super::{Filesystem, ROOT, Result};
 use alloc::format;
+use alloc::string::ToString;
 use alloc::vec::Vec;
 
 pub(super) fn mount(fs: &mut Filesystem) -> Result<()> {
@@ -7,6 +8,14 @@ pub(super) fn mount(fs: &mut Filesystem) -> Result<()> {
     fs.generated(proc, "cpuinfo", cpuinfo)?;
     fs.generated(proc, "meminfo", meminfo)?;
     fs.generated(proc, "uptime", uptime)?;
+    for process in crate::proc::TABLE {
+        let dir = fs.mkdir(proc, &process.pid.to_string())?;
+        let status = format!("Name:\t{}\nPid:\t{}\n", process.name, process.pid);
+        let file = fs.create(dir, "status")?;
+        fs.write(file, 0, status.as_bytes())?;
+    }
+    // TODO: разрешать /proc/self по PID вызывающего процесса, когда процессов станет несколько
+    fs.symlink(proc, "self", &crate::proc::SHELL.pid.to_string())?;
     Ok(())
 }
 

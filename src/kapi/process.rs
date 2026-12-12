@@ -71,6 +71,7 @@ enum Handle {
 /// Методы получают файловую систему параметром, поэтому
 /// процесс можно проверить тестами на мок-файловой системе
 pub struct Process {
+    pid: crate::proc::Pid,
     cwd: Ino,
     files: Vec<Option<Handle>>,
 }
@@ -82,7 +83,15 @@ impl Process {
         for _ in [STDIN, STDOUT, STDERR] {
             files.push(Some(Handle::Terminal));
         }
-        Process { cwd, files }
+        Process {
+            pid: crate::proc::SHELL.pid,
+            cwd,
+            files,
+        }
+    }
+
+    pub fn pid(&self) -> crate::proc::Pid {
+        self.pid
     }
 
     pub fn cwd(&self) -> Ino {

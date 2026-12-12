@@ -18,6 +18,7 @@ pub mod drivers;
 pub mod fs;
 pub mod kapi;
 pub mod mm;
+mod proc;
 pub mod shell;
 pub mod task;
 pub mod time;

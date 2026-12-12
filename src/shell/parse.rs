@@ -20,7 +20,7 @@ impl fmt::Display for ParseError {
 }
 
 pub fn split(line: &str) -> Result<Vec<String>, ParseError> {
-    Ok(lex(line, false)?
+    Ok(lex(line, None)?
         .into_iter()
         .map(|token| match token {
             Token::Word(word) => word,
@@ -36,7 +36,7 @@ enum Token {
     Output(bool),
 }
 
-fn lex(line: &str, operators: bool) -> Result<Vec<Token>, ParseError> {
+fn lex(line: &str, pid: Option<&str>) -> Result<Vec<Token>, ParseError> {
     let mut words = Vec::new();
     let mut word = String::new();
     let mut in_word = false;
@@ -50,7 +50,7 @@ fn lex(line: &str, operators: bool) -> Result<Vec<Token>, ParseError> {
                     in_word = false;
                 }
             }
-            '|' | '<' | '>' if operators => {
+            '|' | '<' | '>' if pid.is_some() => {
                 if in_word {
                     words.push(Token::Word(core::mem::take(&mut word)));
                     in_word = false;
@@ -84,7 +84,7 @@ fn lex(line: &str, operators: bool) -> Result<Vec<Token>, ParseError> {
                             }
                             None => return Err(ParseError::UnclosedQuote('"')),
                         },
-                        Some(c) => word.push(c),
+                        Some(c) => push_char(&mut word, c, &mut chars, pid),
                         None => return Err(ParseError::UnclosedQuote('"')),
                     }
                 }
@@ -98,7 +98,7 @@ fn lex(line: &str, operators: bool) -> Result<Vec<Token>, ParseError> {
             }
             c => {
                 in_word = true;
-                word.push(c);
+                push_char(&mut word, c, &mut chars, pid);
             }
         }
     }
@@ -108,6 +108,22 @@ fn lex(line: &str, operators: bool) -> Result<Vec<Token>, ParseError> {
     Ok(words)
 }
 
+fn push_char(
+    word: &mut String,
+    c: char,
+    chars: &mut core::iter::Peekable<core::str::Chars<'_>>,
+    pid: Option<&str>,
+) {
+    if let Some(pid) = pid
+        && c == '$'
+        && chars.next_if_eq(&'$').is_some()
+    {
+        word.push_str(pid);
+    } else {
+        word.push(c);
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Stage {
     pub words: Vec<String>,
@@ -115,8 +131,8 @@ pub(super) struct Stage {
     pub output: Option<(String, bool)>,
 }
 
-pub(super) fn pipeline(line: &str) -> Result<Vec<Stage>, ParseError> {
-    let mut tokens = lex(line, true)?.into_iter().peekable();
+pub(super) fn pipeline(line: &str, pid: &str) -> Result<Vec<Stage>, ParseError> {
+    let mut tokens = lex(line, Some(pid))?.into_iter().peekable();
     let mut stages = Vec::new();
     if tokens.peek().is_none() {
         return Ok(stages);

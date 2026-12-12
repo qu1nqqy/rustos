@@ -54,7 +54,7 @@ impl Shell {
     }
 
     pub async fn execute(&mut self, line: &str, out: &mut dyn Write) -> i32 {
-        let stages = match parse::pipeline(line) {
+        let stages = match parse::pipeline(line, &alloc::format!("{}", kapi::getpid())) {
             Ok(stages) => stages,
             Err(error) => {
                 let _ = writeln!(out, "rustos: {error}");
