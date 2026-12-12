@@ -104,6 +104,21 @@ impl Filesystem {
         self.add(dir, name, Data::File(Vec::new()))
     }
 
+    pub fn generated(&mut self, dir: Ino, name: &str, render: fn() -> Vec<u8>) -> Result<Ino> {
+        self.add(dir, name, Data::Generated(render))
+    }
+
+    pub fn snapshot(&self, ino: Ino) -> Result<Option<Vec<u8>>> {
+        Ok(match self.inode(ino)?.data {
+            Data::Generated(render) => Some(render()),
+            _ => None,
+        })
+    }
+
+    pub fn is_generated(&self, ino: Ino) -> Result<bool> {
+        Ok(matches!(self.inode(ino)?.data, Data::Generated(_)))
+    }
+
     pub fn mkdir(&mut self, dir: Ino, name: &str) -> Result<Ino> {
         let data = Data::Dir {
             entries: BTreeMap::new(),
@@ -237,8 +252,13 @@ impl Filesystem {
 
     // TODO: добавить atime и проверить, как &mut self повлияет на чтение
     pub fn read(&self, ino: Ino, offset: usize, buf: &mut [u8]) -> Result<usize> {
+        let generated;
         let content = match &self.inode(ino)?.data {
             Data::File(content) => content,
+            Data::Generated(render) => {
+                generated = render();
+                &generated
+            }
             Data::Dir { .. } => return Err(FsError::IsDir),
             Data::Symlink(_) => return Err(FsError::Invalid),
         };
@@ -255,6 +275,7 @@ impl Filesystem {
         let inode = self.inode_mut(ino)?;
         let content = match &mut inode.data {
             Data::File(content) => content,
+            Data::Generated(_) => return Err(FsError::NotPermitted),
             Data::Dir { .. } => return Err(FsError::IsDir),
             Data::Symlink(_) => return Err(FsError::Invalid),
         };
@@ -272,6 +293,7 @@ impl Filesystem {
         let inode = self.inode_mut(ino)?;
         match &mut inode.data {
             Data::File(content) => content.resize(len, 0),
+            Data::Generated(_) => return Err(FsError::NotPermitted),
             Data::Dir { .. } => return Err(FsError::IsDir),
             Data::Symlink(_) => return Err(FsError::Invalid),
         }

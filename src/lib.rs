@@ -93,6 +93,7 @@ fn test_kernel_main(boot_info: &'static BootInfo) -> ! {
     // init() здесь не вызывается: unit-тесты не меняют состояние CPU,
     // загрузка GDT/IDT и прерывания проверяются в tests/ (см. testing.md).
     // Куча нужна коду, который работает с Box, Vec и String
+    mm::record_memory_map(&boot_info.memory_map);
     let phys_mem_offset = x86_64::VirtAddr::new(boot_info.physical_memory_offset);
     let mut mapper = unsafe { mm::paging::init(phys_mem_offset) };
     let mut frame_allocator =

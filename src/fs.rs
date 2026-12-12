@@ -3,6 +3,8 @@ mod filesystem;
 mod inode;
 mod resolve;
 
+mod procfs;
+
 pub mod path;
 
 use alloc::vec;
@@ -72,11 +74,15 @@ pub fn standard_tree() -> Filesystem {
         let file = fs.create(dir, name).expect("standard file");
         fs.write(file, 0, content).expect("standard file content");
     }
+    procfs::mount(&mut fs).expect("mount procfs");
     fs
 }
 
 pub fn read_file(fs: &Filesystem, path: &str) -> Result<Vec<u8>> {
     let file = fs.resolve(ROOT, path, true)?;
+    if let Some(content) = fs.snapshot(file)? {
+        return Ok(content);
+    }
     let mut content = vec![0; fs.stat(file)?.size];
     let count = fs.read(file, 0, &mut content)?;
     content.truncate(count);

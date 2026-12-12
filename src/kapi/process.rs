@@ -62,6 +62,7 @@ enum Handle {
         ino: Ino,
         offset: usize,
         flags: Flags,
+        snapshot: Option<Vec<u8>>,
     },
 }
 
@@ -125,6 +126,9 @@ impl Process {
         if fs.stat(file)?.kind == Kind::Dir && flags.contains(Flags::WRITE) {
             return Err(FsError::IsDir.into());
         }
+        if flags.contains(Flags::WRITE) && fs.is_generated(file)? {
+            return Err(FsError::NotPermitted.into());
+        }
         if flags.contains(Flags::WRITE | Flags::TRUNCATE) {
             fs.truncate(file, 0)?;
         }
@@ -133,6 +137,7 @@ impl Process {
             ino: file,
             offset: 0,
             flags,
+            snapshot: fs.snapshot(file)?,
         };
         if fd == self.files.len() {
             self.files.push(Some(handle));
@@ -178,11 +183,22 @@ impl Process {
         match self.handle_mut(fd)? {
             // TODO: связать чтение дескриптора терминала с Tty, когда kapi поддержит асинхронный ввод
             Handle::Terminal => Ok(0),
-            Handle::File { ino, offset, flags } => {
+            Handle::File {
+                ino,
+                offset,
+                flags,
+                snapshot,
+            } => {
                 if !flags.contains(Flags::READ) {
                     return Err(Error::BadFd);
                 }
-                let count = fs.read(*ino, *offset, buf)?;
+                let count = if let Some(bytes) = snapshot {
+                    let count = buf.len().min(bytes.len() - *offset);
+                    buf[..count].copy_from_slice(&bytes[*offset..*offset + count]);
+                    count
+                } else {
+                    fs.read(*ino, *offset, buf)?
+                };
                 *offset += count;
                 Ok(count)
             }
@@ -195,7 +211,9 @@ impl Process {
                 crate::print!("{}", String::from_utf8_lossy(data));
                 Ok(data.len())
             }
-            Handle::File { ino, offset, flags } => {
+            Handle::File {
+                ino, offset, flags, ..
+            } => {
                 if !flags.contains(Flags::WRITE) {
                     return Err(Error::BadFd);
                 }

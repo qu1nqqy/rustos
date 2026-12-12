@@ -22,6 +22,20 @@ fn with<T>(f: impl FnOnce(&mut Process, &mut Filesystem) -> Result<T>) -> Result
     f(&mut process, &mut fs)
 }
 
+pub struct SystemInfo {
+    pub name: &'static str,
+    pub release: &'static str,
+    pub machine: &'static str,
+}
+
+pub fn system_info() -> SystemInfo {
+    SystemInfo {
+        name: env!("CARGO_PKG_NAME"),
+        release: env!("CARGO_PKG_VERSION"),
+        machine: "x86_64",
+    }
+}
+
 pub fn open(path: &str, flags: Flags) -> Result<Fd> {
     with(|process, fs| process.open(fs, path, flags))
 }

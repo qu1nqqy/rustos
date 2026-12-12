@@ -85,7 +85,6 @@ pub const COMMANDS: &[Command] = &[
         help: "change the current directory (no argument: home, -: previous)",
         run: Run::Sync(cd),
     },
-    // TODO (статья 13): uname - имя ОС, с -a ещё версия и архитектура
     // TODO: true и false - коды 0 и 1, пригодятся для && и ||
     // TODO: cal - календарь текущего месяца (days_in_month и weekday первого числа)
 ];
