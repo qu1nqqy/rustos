@@ -36,12 +36,16 @@ fn test_standard_tree() {
     }
     let proc = fs.resolve(ROOT, "/proc", true).unwrap();
     let proc_entries = fs.read_dir(proc).unwrap();
-    assert_eq!(proc_entries.len(), 3);
+    assert_eq!(proc_entries.len(), 5);
+    let process = fs.resolve(proc, "1", true).unwrap();
+    let process_entries = fs.read_dir(process).unwrap();
+    assert_eq!(process_entries.len(), 1);
     let expected = 2
         + STANDARD_DIRS.len()
         + STANDARD_SYMLINKS.len()
         + STANDARD_FILES.len()
-        + proc_entries.len();
+        + proc_entries.len()
+        + process_entries.len();
     assert_eq!(fs.inode_count(), expected);
 }
 

@@ -218,3 +218,19 @@ fn cat_collects_terminal_lines_until_eof() {
     assert_eq!(kapi::read_to_end("/tmp/ch12-tty").unwrap(), b"hello\n");
     kapi::unlink("/tmp/ch12-tty").unwrap();
 }
+
+#[test_case]
+fn pid_expands_with_shell_quoting_and_matches_proc() {
+    let (status, out) = execute(&mut shell(), r#"echo $$ "$$" '$$' \$$"#);
+    assert_eq!(status, 0);
+    let pid = kapi::getpid();
+    assert_eq!(out, alloc::format!("{pid} {pid} $$ $$\n"));
+    let (status, out) = execute(&mut shell(), "cat /proc/$$/status");
+    assert_eq!(status, 0);
+    assert_eq!(out, alloc::format!("Name:\tshell\nPid:\t{pid}\n"));
+    assert_eq!(execute(&mut shell(), "cat /proc/self/status"), (0, out));
+    assert_eq!(
+        kapi::readlink("/proc/self").unwrap(),
+        alloc::format!("{pid}")
+    );
+}
