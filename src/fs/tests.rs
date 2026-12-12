@@ -34,8 +34,14 @@ fn test_standard_tree() {
         assert_eq!(fs.stat(dir).unwrap().kind, Kind::Dir, "{}", path);
         assert_eq!(fs.path_of(dir).unwrap(), *path);
     }
-    // корень, стандартные каталоги, ссылки и файлы, больше ничего
-    let expected = 1 + STANDARD_DIRS.len() + STANDARD_SYMLINKS.len() + STANDARD_FILES.len();
+    let proc = fs.resolve(ROOT, "/proc", true).unwrap();
+    let proc_entries = fs.read_dir(proc).unwrap();
+    assert_eq!(proc_entries.len(), 3);
+    let expected = 2
+        + STANDARD_DIRS.len()
+        + STANDARD_SYMLINKS.len()
+        + STANDARD_FILES.len()
+        + proc_entries.len();
     assert_eq!(fs.inode_count(), expected);
 }
 

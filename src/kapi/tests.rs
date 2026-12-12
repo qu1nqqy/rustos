@@ -55,3 +55,22 @@ fn test_flags_distinct() {
 fn test_standard_fds() {
     assert_eq!((STDIN, STDOUT, STDERR), (0, 1, 2));
 }
+
+#[test_case]
+fn proc_files_are_readable_but_cannot_be_opened_for_writing() {
+    let data = read_to_end("/proc/cpuinfo").unwrap();
+    assert!(data.starts_with(b"processor\t: 0\nvendor_id\t: "));
+    let memory = read_to_end("/proc/meminfo").unwrap();
+    assert_eq!(
+        memory,
+        alloc::format!("MemTotal: {} kB\n", crate::mm::usable_bytes() / 1024).as_bytes()
+    );
+    assert!(open("/proc/uptime", Flags::WRITE).is_err());
+    let fd = open("/proc/uptime", Flags::READ).unwrap();
+    let mut byte = [0];
+    assert_eq!(read(fd, &mut byte).unwrap(), 1);
+    assert!(byte[0].is_ascii_digit());
+    while read(fd, &mut byte).unwrap() != 0 {}
+    assert_eq!(byte, [b'\n']);
+    close(fd).unwrap();
+}

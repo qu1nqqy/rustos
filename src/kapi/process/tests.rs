@@ -520,3 +520,27 @@ fn test_buffer_bigger_than_file() {
     let mut buf = vec![0; 100];
     assert_eq!(process.read(&fs, fd, &mut buf), Ok(7));
 }
+
+#[test_case]
+fn generated_file_keeps_its_snapshot_until_close() {
+    use core::sync::atomic::{AtomicU8, Ordering};
+    static VALUE: AtomicU8 = AtomicU8::new(b'a');
+
+    let (mut fs, mut process) = setup();
+    fs.generated(process.cwd(), "snapshot", || {
+        vec![VALUE.load(Ordering::Relaxed); 5]
+    })
+    .unwrap();
+
+    let first = process.open(&mut fs, "snapshot", Flags::READ).unwrap();
+    let mut byte = [0];
+    assert_eq!(process.read(&fs, first, &mut byte).unwrap(), 1);
+    assert_eq!(byte, [b'a']);
+    VALUE.store(b'b', Ordering::Relaxed);
+
+    let second = process.open(&mut fs, "snapshot", Flags::READ).unwrap();
+    assert_eq!(read_all(&mut process, &fs, first), b"aaaa");
+    assert_eq!(read_all(&mut process, &fs, second), b"bbbbb");
+    process.close(&mut fs, first).unwrap();
+    process.close(&mut fs, second).unwrap();
+}
