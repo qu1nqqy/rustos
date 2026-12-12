@@ -234,3 +234,29 @@ fn pid_expands_with_shell_quoting_and_matches_proc() {
         alloc::format!("{pid}")
     );
 }
+
+#[test_case]
+fn filters_read_pipes_and_preserve_line_endings() {
+    let mut shell = shell();
+    let command = "echo 'first
+second
+third' | tail -n 2 | head -n 1 | grep second | wc";
+    assert_eq!(execute(&mut shell, command), (0, "1 1 7\n".to_string()));
+    assert_eq!(execute(&mut shell, "echo nope | grep yes").0, 1);
+    assert_eq!(execute(&mut shell, "echo -n word | head -n 1").1, "word");
+}
+
+#[test_case]
+fn find_matches_basename_and_man_loads_embedded_page() {
+    let mut shell = shell();
+    assert_eq!(
+        execute(&mut shell, "find /etc -name 'os-?e*'"),
+        (0, "/etc/os-release\n".to_string())
+    );
+    assert!(execute(&mut shell, "man grep").1.contains("SYNOPSIS"));
+    let (status, page) = execute(&mut shell, "man date");
+    assert_eq!(status, 0);
+    assert!(page.contains("DESCRIPTION"));
+    assert!(page.contains("print date and time"));
+    assert_eq!(execute(&mut shell, "man missing").0, 1);
+}
