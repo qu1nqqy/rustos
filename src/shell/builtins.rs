@@ -94,7 +94,7 @@ pub fn find(name: &str) -> Option<&'static Command> {
 }
 
 fn commands() -> impl Iterator<Item = &'static Command> {
-    COMMANDS.iter().chain(crate::bin::COMMANDS)
+    COMMANDS.iter().chain(crate::bin::commands())
 }
 
 fn help(_shell: &mut Shell, _args: &[&str], out: &mut dyn Write) -> CommandResult {

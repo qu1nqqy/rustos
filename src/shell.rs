@@ -2,6 +2,7 @@ mod builtins;
 mod parse;
 mod streams;
 
+pub(crate) use builtins::find as command;
 pub use builtins::{COMMANDS, Command, CommandFuture, Run};
 pub use parse::{ParseError, expand_tilde, split};
 

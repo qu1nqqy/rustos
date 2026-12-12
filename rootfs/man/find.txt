@@ -1,0 +1,14 @@
+NAME
+    find - walk a directory tree
+
+SYNOPSIS
+    find [PATH] [-name PATTERN]
+
+DESCRIPTION
+    Start in the current directory when PATH is omitted.
+    Match the final component of each path. '*' matches any sequence
+    and '?' matches one character. Symbolic links are never traversed.
+
+EXAMPLE
+    find /etc -name '*release'
+    

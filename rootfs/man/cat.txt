@@ -1,0 +1,9 @@
+NAME
+    cat - concatenate files or copy standard input
+
+SYNOPSIS
+    cat [PATH...]
+
+DESCRIPTION
+    With no path, read from a pipe, redirected file or the terminal.
+    In the terminal, enter lines and press Ctrl+D on an empty line.

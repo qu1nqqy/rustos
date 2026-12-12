@@ -1,3 +1,5 @@
+mod text;
+
 use crate::kapi::{self, Error, Flags, FsError, Ino, Kind, Stat};
 use crate::shell::{Command, CommandResult, Run, STATUS_USAGE, Shell};
 use alloc::format;
@@ -28,14 +30,22 @@ commands! {
     ln => "ln [-s] TARGET LINK",
     stat => "stat PATH...",
     tree => "tree [PATH]",
+    man => "man COMMAND",
+    find => "find [PATH] [-name PATTERN]",
     uname => "uname [-a | -s | -r | -m]"
+}
+
+use text::{find, man};
+
+pub(crate) fn commands() -> impl Iterator<Item = &'static Command> {
+    COMMANDS.iter().chain(text::FILTERS)
 }
 
 fn usage(name: &str, out: &mut dyn Write) -> CommandResult {
     writeln!(
         out,
         "usage: {}",
-        COMMANDS.iter().find(|cmd| cmd.name == name).unwrap().help
+        commands().find(|cmd| cmd.name == name).unwrap().help
     )?;
     Ok(STATUS_USAGE)
 }

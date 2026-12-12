@@ -1,0 +1,12 @@
+NAME
+    grep - print lines containing a literal string
+
+SYNOPSIS
+    grep PATTERN [FILE]
+
+DESCRIPTION
+    Without FILE, read standard input. Return 1 when no line matches.
+
+EXAMPLE
+    cat /etc/os-release | grep VERSION
+    
