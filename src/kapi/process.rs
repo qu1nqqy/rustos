@@ -176,7 +176,7 @@ impl Process {
     // TODO: добавить lseek для смены позиции, включая смещение за конец файла
     pub fn read(&mut self, fs: &Filesystem, fd: Fd, buf: &mut [u8]) -> Result<usize> {
         match self.handle_mut(fd)? {
-            // TODO (статья 12): чтение строк с клавиатуры
+            // TODO: связать чтение дескриптора терминала с Tty, когда kapi поддержит асинхронный ввод
             Handle::Terminal => Ok(0),
             Handle::File { ino, offset, flags } => {
                 if !flags.contains(Flags::READ) {
