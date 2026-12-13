@@ -10,8 +10,8 @@ use common::yield_now;
 use core::panic::PanicInfo;
 use core::sync::atomic::{AtomicUsize, Ordering};
 use futures_util::stream::StreamExt;
-use rustos::drivers::keyboard;
-use rustos::task::{Task, executor::Executor};
+use rustos::kernel::drivers::input::ps2::keyboard;
+use rustos::kernel::task::{Task, executor::Executor};
 use rustos::{QemuExitCode, exit_qemu, serial_print, serial_println};
 use x86_64::instructions::port::Port;
 
@@ -53,7 +53,7 @@ fn panic(info: &PanicInfo) -> ! {
     serial_println!("[failed]\n");
     serial_println!("Error: {}\n", info);
     exit_qemu(QemuExitCode::Failed);
-    rustos::hlt_loop()
+    rustos::kernel::arch::x86_64::hlt_loop()
 }
 
 async fn worker(yields: usize) {

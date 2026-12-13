@@ -11,7 +11,7 @@ use rustos::println;
 pub extern "C" fn _start() -> ! {
     test_main();
 
-    rustos::hlt_loop()
+    rustos::kernel::arch::x86_64::hlt_loop()
 }
 
 #[panic_handler]
@@ -32,5 +32,5 @@ fn test_serial_println() {
 #[test_case]
 fn test_vga_writer_available() {
     // WRITER инициализируется лениво, первая блокировка не должна паниковать
-    let _writer = rustos::drivers::vga::WRITER.lock();
+    let _writer = rustos::kernel::drivers::display::vga::WRITER.lock();
 }

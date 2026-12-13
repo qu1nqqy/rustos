@@ -8,14 +8,14 @@
 // (см. test-args в Cargo.toml), поэтому дата известна заранее
 
 use core::panic::PanicInfo;
-use rustos::drivers::rtc;
-use rustos::time::{self, TICKS_PER_SECOND};
+use rustos::kernel::drivers::timers::rtc;
+use rustos::kernel::time::{self, TICKS_PER_SECOND};
 
 #[unsafe(no_mangle)]
 pub extern "C" fn _start() -> ! {
     rustos::init();
     test_main();
-    rustos::hlt_loop();
+    rustos::kernel::arch::x86_64::hlt_loop();
 }
 
 #[panic_handler]

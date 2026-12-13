@@ -13,7 +13,7 @@ use bootloader::{BootInfo, entry_point};
 use common::yield_now;
 use core::panic::PanicInfo;
 use core::sync::atomic::{AtomicBool, Ordering};
-use rustos::task::{Task, simple_executor::SimpleExecutor};
+use rustos::kernel::task::{Task, simple_executor::SimpleExecutor};
 use spin::Mutex;
 
 // Задачи хранятся в куче, поэтому нужен init_heap и отдельный образ.
@@ -26,7 +26,7 @@ fn test_kernel_main(boot_info: &'static BootInfo) -> ! {
     common::init_heap(boot_info);
 
     test_main();
-    rustos::hlt_loop();
+    rustos::kernel::arch::x86_64::hlt_loop();
 }
 
 #[panic_handler]

@@ -17,8 +17,8 @@ use core::pin::pin;
 use core::sync::atomic::{AtomicBool, Ordering};
 use core::task::{Context, Poll, RawWaker, RawWakerVTable, Waker};
 use core::time::Duration;
-use rustos::drivers::pit;
-use rustos::time::{self, TICKS_PER_SECOND};
+use rustos::kernel::drivers::timers::pit;
+use rustos::kernel::time::{self, TICKS_PER_SECOND};
 use x86_64::instructions::interrupts;
 use x86_64::instructions::port::Port;
 
@@ -30,7 +30,7 @@ fn test_kernel_main(boot_info: &'static BootInfo) -> ! {
     rustos::init();
     common::init_heap(boot_info);
     test_main();
-    rustos::hlt_loop();
+    rustos::kernel::arch::x86_64::hlt_loop();
 }
 
 #[panic_handler]

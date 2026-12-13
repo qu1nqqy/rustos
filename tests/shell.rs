@@ -18,8 +18,8 @@ use core::future::Future;
 use core::panic::PanicInfo;
 use core::pin::pin;
 use core::task::{Context, Poll, Waker};
-use rustos::shell::{STATUS_NOT_FOUND, Shell};
-use rustos::tty::Tty;
+use rustos::kernel::terminal::tty::Tty;
+use rustos::userland::shell::{STATUS_NOT_FOUND, Shell};
 use spin::Mutex;
 
 entry_point!(test_kernel_main);
@@ -33,7 +33,7 @@ fn test_kernel_main(boot_info: &'static BootInfo) -> ! {
     *TTY.lock() = Some(Tty::new());
 
     test_main();
-    rustos::hlt_loop();
+    rustos::kernel::arch::x86_64::hlt_loop();
 }
 
 #[panic_handler]
@@ -143,11 +143,11 @@ fn test_ctrl_c_then_command() {
 
 #[test_case]
 fn test_sleep_waits() {
-    let start = rustos::time::ticks();
+    let start = rustos::kernel::time::ticks();
     let session = run_shell(&[b"sleep 0.2\r", b"exit\r"]);
     assert_eq!(session.status, 0);
     // 200 мс - 20 тиков
-    assert!(rustos::time::ticks() >= start + 20);
+    assert!(rustos::kernel::time::ticks() >= start + 20);
 }
 
 #[test_case]

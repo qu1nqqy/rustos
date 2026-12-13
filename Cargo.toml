@@ -2,6 +2,8 @@
 name = "rustos"
 version = "0.1.0"
 edition = "2024"
+# src/bin содержит модули утилит, а цель ядра объявлена явно в [[bin]]
+autobins = false
 
 [package.metadata.bootimage]
 test-args = [
