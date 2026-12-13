@@ -55,27 +55,12 @@ cargo test ──► сборка тестового образа ──► boot
 
 Тесты не смешиваются с кодом: у каждого модуля они лежат в отдельном файле.
 
-```
-src/
-├── lib.rs                ← в конце: #[cfg(test)] mod tests;
-├── tests.rs              ← тесты lib.rs
-├── drivers.rs            ← только объявления подмодулей, своих тестов нет
-├── drivers/
-│   ├── vga.rs            ← в конце: #[cfg(test)] mod tests;
-│   ├── vga/
-│   │   └── tests.rs      ← тесты drivers::vga
-│   ├── serial.rs
-│   └── serial/
-│       └── tests.rs
-├── mm.rs
-└── mm/
-    ├── allocator.rs
-    └── allocator/
-        ├── tests.rs      ← тесты mm::allocator
-        ├── bump.rs       ← в конце: #[cfg(test)] mod tests;
-        └── bump/
-            └── tests.rs  ← тесты mm::allocator::bump (так же linked_list, fixed_size_block)
-```
+| Модуль | Файл тестов |
+|---|---|
+| `src/kernel/mod.rs` | `src/kernel/tests.rs` |
+| `src/kernel/drivers/display/vga/mod.rs` | `src/kernel/drivers/display/vga/tests.rs` |
+| `src/kernel/drivers/serial/uart/mod.rs` | `src/kernel/drivers/serial/uart/tests.rs` |
+| `src/kernel/memory/heap/allocators/bump.rs` | `src/kernel/memory/heap/allocators/bump/tests.rs` |
 
 `tests` — дочерний модуль тестируемого модуля, поэтому через `use super::*;`
 ему доступны **приватные** типы, поля и функции (например, `ColorCode(0x1e)` или
@@ -88,15 +73,15 @@ src/
 
 Чтобы покрыть тестами новый модуль `foo`:
 
-1. добавить в конец `src/foo.rs` строки `#[cfg(test)]` и `mod tests;`;
-2. создать `src/foo/tests.rs`, начинающийся с `use super::*;`;
+1. добавить в конец `foo/mod.rs` (или `foo.rs`) строки `#[cfg(test)]` и `mod tests;`;
+2. создать `foo/tests.rs`, начинающийся с `use super::*;`;
 3. писать тесты с атрибутом `#[test_case]`.
 
 Все unit-тесты библиотеки собираются в один образ, поэтому у них общее
 глобальное состояние (`WRITER`, `SERIAL1`).
 
 Тесты выполняются **в алфавитном порядке полных имён**
-(`rustos::shell::tests::test_a...` раньше `...::test_b...`), а не в порядке
+(`rustos::userland::shell::tests::test_a...` раньше `...::test_b...`), а не в порядке
 объявления в файле. Тест не должен рассчитывать на то, что другой тест уже
 выполнился.
 
@@ -420,7 +405,7 @@ double fault, а не любая другая), `panic_handler` проверяе
    сработает, пока тест держит `WRITER`, он будет ждать этот lock вечно (deadlock).
    Обработчик может и вклиниться в вывод теста.
 2. **Для сравнения строк на экране использовать `assert_row_eq`**
-   (`src/drivers/vga/tests.rs`). Функция проверяет строку целиком, включая пробелы
+   (`src/kernel/drivers/display/vga/tests.rs`). Функция проверяет строку целиком, включая пробелы
    после текста, и в сообщении об ошибке указывает строку и колонку.
 3. **Один тест проверяет одно поведение**, а имя говорит, что именно
    (`test_long_line_wraps`, а не `test_vga_2`).
