@@ -11,7 +11,7 @@ mod common;
 use alloc::{boxed::Box, format, rc::Rc, string::String, vec::Vec};
 use bootloader::{BootInfo, entry_point};
 use core::panic::PanicInfo;
-use rustos::mm::allocator::{HEAP_SIZE, HEAP_START};
+use rustos::kernel::memory::heap::{HEAP_SIZE, HEAP_START};
 use spin::Once;
 use x86_64::structures::paging::{OffsetPageTable, PageTable, Translate};
 use x86_64::{VirtAddr, registers::control::Cr3};
@@ -28,7 +28,7 @@ fn test_kernel_main(boot_info: &'static BootInfo) -> ! {
     common::init_heap(boot_info);
 
     test_main();
-    rustos::hlt_loop();
+    rustos::kernel::arch::x86_64::hlt_loop();
 }
 
 #[panic_handler]

@@ -4,7 +4,7 @@
 #![test_runner(rustos::test_runner)]
 #![reexport_test_harness_main = "test_main"]
 
-// tty::keys() целиком: клавиши приходят и с клавиатуры PS/2, и из терминала
+// input::keys() целиком: клавиши приходят и с клавиатуры PS/2, и из терминала
 // через COM1, в одном потоке и уже разобранными
 
 extern crate alloc;
@@ -18,7 +18,7 @@ use core::panic::PanicInfo;
 use core::pin::Pin;
 use core::task::{Context, Poll, Waker};
 use futures_util::stream::Stream;
-use rustos::tty::{self, Key};
+use rustos::kernel::terminal::tty::input::{self, Key};
 use spin::Mutex;
 
 // скан-коды набора 1
@@ -40,10 +40,10 @@ static KEYS: Mutex<Option<Pin<Box<dyn Stream<Item = Key> + Send>>>> = Mutex::new
 fn test_kernel_main(boot_info: &'static BootInfo) -> ! {
     rustos::init();
     common::init_heap(boot_info);
-    *KEYS.lock() = Some(Box::pin(tty::keys()));
+    *KEYS.lock() = Some(Box::pin(input::keys()));
 
     test_main();
-    rustos::hlt_loop();
+    rustos::kernel::arch::x86_64::hlt_loop();
 }
 
 #[panic_handler]

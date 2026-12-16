@@ -9,13 +9,14 @@ extern crate alloc;
 use alloc::string::String;
 use bootloader::{BootInfo, entry_point};
 use core::panic::PanicInfo;
-use rustos::arch::x86_64::power;
-use rustos::mm::allocator;
-use rustos::mm::paging::{self, BootInfoFrameAllocator};
-use rustos::shell::Shell;
-use rustos::task::{Task, executor::Executor};
-use rustos::tty::Tty;
-use rustos::{fs, print, println};
+use rustos::kernel::arch::x86_64::power;
+use rustos::kernel::fs;
+use rustos::kernel::memory::heap;
+use rustos::kernel::memory::paging::{self, BootInfoFrameAllocator};
+use rustos::kernel::task::{Task, executor::Executor};
+use rustos::kernel::terminal::tty::Tty;
+use rustos::userland::shell::Shell;
+use rustos::{print, println};
 use x86_64::VirtAddr;
 
 // entry_point! проверяет сигнатуру kernel_main и сам объявляет _start,
@@ -24,15 +25,15 @@ entry_point!(kernel_main);
 
 fn kernel_main(boot_info: &'static BootInfo) -> ! {
     // дублируем вывод в serial: с -serial stdio он попадает в терминал хоста
-    rustos::console::enable_serial();
+    rustos::kernel::terminal::console::enable_serial();
     rustos::init();
 
-    rustos::mm::record_memory_map(&boot_info.memory_map);
+    rustos::kernel::memory::record_memory_map(&boot_info.memory_map);
     let phys_mem_offset = VirtAddr::new(boot_info.physical_memory_offset);
     let mut mapper = unsafe { paging::init(phys_mem_offset) };
     let mut frame_allocator = unsafe { BootInfoFrameAllocator::init(&boot_info.memory_map) };
 
-    allocator::init_heap(&mut mapper, &mut frame_allocator).expect("heap initialization failed");
+    heap::init_heap(&mut mapper, &mut frame_allocator).expect("heap initialization failed");
 
     #[cfg(test)]
     test_main();
@@ -66,7 +67,7 @@ fn print_motd() {
 #[panic_handler]
 fn panic(info: &PanicInfo) -> ! {
     println!("{}", info);
-    rustos::hlt_loop();
+    rustos::kernel::arch::x86_64::hlt_loop();
 }
 
 #[cfg(test)]

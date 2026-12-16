@@ -18,7 +18,7 @@ use core::future::Future;
 use core::panic::PanicInfo;
 use core::pin::pin;
 use core::task::{Context, Poll, Waker};
-use rustos::tty::{ReadLine, Tty};
+use rustos::kernel::terminal::tty::{ReadLine, Tty};
 use spin::Mutex;
 
 // скан-коды набора 1
@@ -41,7 +41,7 @@ fn test_kernel_main(boot_info: &'static BootInfo) -> ! {
     *TTY.lock() = Some(Tty::new());
 
     test_main();
-    rustos::hlt_loop();
+    rustos::kernel::arch::x86_64::hlt_loop();
 }
 
 #[panic_handler]

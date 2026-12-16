@@ -7,7 +7,7 @@
 use bootloader::bootinfo::MemoryRegionType;
 use bootloader::{BootInfo, entry_point};
 use core::panic::PanicInfo;
-use rustos::mm::paging::{self, BootInfoFrameAllocator};
+use rustos::kernel::memory::paging::{self, BootInfoFrameAllocator};
 use spin::{Mutex, Once};
 use x86_64::structures::paging::{
     FrameAllocator, OffsetPageTable, Page, PhysFrame, Size4KiB, Translate,
@@ -33,7 +33,7 @@ fn test_kernel_main(boot_info: &'static BootInfo) -> ! {
     *PAGING.lock() = Some((mapper, frame_allocator));
 
     test_main();
-    rustos::hlt_loop();
+    rustos::kernel::arch::x86_64::hlt_loop();
 }
 
 #[panic_handler]

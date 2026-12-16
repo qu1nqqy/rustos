@@ -18,8 +18,8 @@ use core::future::Future;
 use core::panic::PanicInfo;
 use core::pin::pin;
 use core::task::{Context, Poll, Waker};
-use rustos::shell::{STATUS_NOT_FOUND, Shell};
-use rustos::tty::Tty;
+use rustos::kernel::terminal::tty::Tty;
+use rustos::userland::shell::{STATUS_NOT_FOUND, Shell};
 use spin::Mutex;
 
 entry_point!(test_kernel_main);
@@ -33,7 +33,7 @@ fn test_kernel_main(boot_info: &'static BootInfo) -> ! {
     *TTY.lock() = Some(Tty::new());
 
     test_main();
-    rustos::hlt_loop();
+    rustos::kernel::arch::x86_64::hlt_loop();
 }
 
 #[panic_handler]
@@ -104,7 +104,7 @@ fn assert_rows_above_cursor(rows: &[&[u8]]) {
 fn test_command_output() {
     let session = run_shell(&[b"echo hello\r", b"exit\r"]);
     assert_eq!(session.status, 0);
-    assert_rows_above_cursor(&[b"rustos$ exit", b"hello", b"rustos$ echo hello"]);
+    assert_rows_above_cursor(&[b"rustos:~$ exit", b"hello", b"rustos:~$ echo hello"]);
 }
 
 #[test_case]
@@ -112,9 +112,9 @@ fn test_unknown_command_and_exit_status() {
     let session = run_shell(&[b"nosuch\r", b"exit\r"]);
     assert_eq!(session.status, STATUS_NOT_FOUND);
     assert_rows_above_cursor(&[
-        b"rustos$ exit",
+        b"rustos:~$ exit",
         b"rustos: nosuch: command not found",
-        b"rustos$ nosuch",
+        b"rustos:~$ nosuch",
     ]);
 }
 
@@ -122,7 +122,7 @@ fn test_unknown_command_and_exit_status() {
 fn test_quotes_and_exit_code() {
     let session = run_shell(&[b"echo 'a  b'\r", b"exit 7\r"]);
     assert_eq!(session.status, 7);
-    assert_rows_above_cursor(&[b"rustos$ exit 7", b"a  b", b"rustos$ echo 'a  b'"]);
+    assert_rows_above_cursor(&[b"rustos:~$ exit 7", b"a  b", b"rustos:~$ echo 'a  b'"]);
 }
 
 #[test_case]
@@ -138,29 +138,34 @@ fn test_history_kept_between_sessions() {
 fn test_ctrl_c_then_command() {
     let session = run_shell(&[b"echo lost\x03", b"exit 1\r"]);
     assert_eq!(session.status, 1);
-    assert_rows_above_cursor(&[b"rustos$ exit 1", b"rustos$ echo lost^C"]);
+    assert_rows_above_cursor(&[b"rustos:~$ exit 1", b"rustos:~$ echo lost^C"]);
 }
 
 #[test_case]
 fn test_sleep_waits() {
-    let start = rustos::time::ticks();
+    let start = rustos::kernel::time::ticks();
     let session = run_shell(&[b"sleep 0.2\r", b"exit\r"]);
     assert_eq!(session.status, 0);
     // 200 мс - 20 тиков
-    assert!(rustos::time::ticks() >= start + 20);
+    assert!(rustos::kernel::time::ticks() >= start + 20);
 }
 
 #[test_case]
 fn test_starts_in_home() {
     run_shell(&[b"pwd\r", b"exit\r"]);
-    assert_rows_above_cursor(&[b"rustos$ exit", b"/home/user", b"rustos$ pwd"]);
+    assert_rows_above_cursor(&[b"rustos:~$ exit", b"/home/user", b"rustos:~$ pwd"]);
 }
 
 #[test_case]
 fn test_cd_and_pwd() {
     let session = run_shell(&[b"cd /usr/bin\r", b"cd ..\r", b"pwd\r", b"exit\r"]);
     assert_eq!(session.status, 0);
-    assert_rows_above_cursor(&[b"rustos$ exit", b"/usr", b"rustos$ pwd", b"rustos$ cd .."]);
+    assert_rows_above_cursor(&[
+        b"rustos:/usr$ exit",
+        b"/usr",
+        b"rustos:/usr$ pwd",
+        b"rustos:/usr/bin$ cd ..",
+    ]);
 }
 
 #[test_case]
@@ -168,8 +173,8 @@ fn test_cd_error() {
     let session = run_shell(&[b"cd /nope\r", b"exit\r"]);
     assert_eq!(session.status, 1);
     assert_rows_above_cursor(&[
-        b"rustos$ exit",
+        b"rustos:~$ exit",
         b"cd: /nope: No such file or directory",
-        b"rustos$ cd /nope",
+        b"rustos:~$ cd /nope",
     ]);
 }

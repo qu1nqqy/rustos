@@ -4,7 +4,7 @@
 use bootloader::BootInfo;
 use core::fmt::{self, Write};
 use core::panic::PanicInfo;
-use rustos::mm::{allocator, paging};
+use rustos::kernel::memory::{heap, paging};
 use x86_64::VirtAddr;
 use x86_64::instructions::interrupts;
 use x86_64::instructions::port::Port;
@@ -46,7 +46,7 @@ pub fn init_heap(boot_info: &'static BootInfo) {
     let mut mapper = unsafe { paging::init(phys_mem_offset) };
     let mut frame_allocator =
         unsafe { paging::BootInfoFrameAllocator::init(&boot_info.memory_map) };
-    allocator::init_heap(&mut mapper, &mut frame_allocator).expect("heap initialization failed");
+    heap::init_heap(&mut mapper, &mut frame_allocator).expect("heap initialization failed");
 }
 
 /// Future, который один раз возвращает Pending, сразу разбудив себя.

@@ -5,7 +5,7 @@
 #![reexport_test_harness_main = "test_main"]
 
 use core::panic::PanicInfo;
-use rustos::time::ticks;
+use rustos::kernel::time::ticks;
 use rustos::{print, println};
 use x86_64::PrivilegeLevel;
 use x86_64::instructions::segmentation::{CS, Segment};
@@ -15,7 +15,7 @@ pub extern "C" fn _start() -> ! {
     rustos::init();
     test_main();
 
-    rustos::hlt_loop()
+    rustos::kernel::arch::x86_64::hlt_loop()
 }
 
 #[panic_handler]
@@ -126,7 +126,7 @@ fn last_vga_row() -> ([u8; 80], usize) {
 #[test_case]
 fn test_init_writes_pic_masks() {
     // BIOS оставляет COM1 замаскированным, init должен включить его линию
-    use rustos::arch::x86_64::interrupts::{PIC_1_MASK, PIC_2_MASK, PICS};
+    use rustos::kernel::arch::x86_64::interrupts::{PIC_1_MASK, PIC_2_MASK, PICS};
     let masks = unsafe { PICS.lock().read_masks() };
     assert_eq!(masks, [PIC_1_MASK, PIC_2_MASK]);
 }

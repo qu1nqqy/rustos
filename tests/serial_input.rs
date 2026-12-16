@@ -6,7 +6,7 @@
 
 // Байты «из терминала» отправляются через loopback UART (см.
 // common::send_from_terminal): они проходят тот же путь, что и настоящие -
-// прерывание IRQ4, обработчик, очередь и поток drivers::serial::input()
+// прерывание IRQ4, обработчик, очередь и поток drivers::serial::uart::input()
 
 extern crate alloc;
 
@@ -19,8 +19,8 @@ use core::pin::Pin;
 use core::sync::atomic::{AtomicBool, Ordering};
 use core::task::{Context, Poll, RawWaker, RawWakerVTable, Waker};
 use futures_util::stream::Stream;
-use rustos::drivers::serial;
-use rustos::task::queue::QueueStream;
+use rustos::kernel::drivers::serial::uart as serial;
+use rustos::kernel::task::queue::QueueStream;
 use spin::Mutex;
 
 entry_point!(test_kernel_main);
@@ -35,7 +35,7 @@ fn test_kernel_main(boot_info: &'static BootInfo) -> ! {
     *INPUT.lock() = Some(serial::input());
 
     test_main();
-    rustos::hlt_loop();
+    rustos::kernel::arch::x86_64::hlt_loop();
 }
 
 #[panic_handler]

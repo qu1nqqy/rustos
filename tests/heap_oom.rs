@@ -8,7 +8,7 @@ mod common;
 use alloc::vec::Vec;
 use bootloader::{BootInfo, entry_point};
 use core::panic::PanicInfo;
-use rustos::mm::allocator::HEAP_SIZE;
+use rustos::kernel::memory::heap::HEAP_SIZE;
 use rustos::{QemuExitCode, exit_qemu, serial_print, serial_println};
 
 entry_point!(test_kernel_main);
@@ -23,7 +23,7 @@ fn test_kernel_main(boot_info: &'static BootInfo) -> ! {
     // vec используется, чтобы аллокацию нельзя было выбросить при оптимизации
     serial_println!("[test did not panic] {:p}", vec.as_ptr());
     exit_qemu(QemuExitCode::Failed);
-    rustos::hlt_loop()
+    rustos::kernel::arch::x86_64::hlt_loop()
 }
 
 #[panic_handler]
@@ -36,5 +36,5 @@ fn panic(info: &PanicInfo) -> ! {
         serial_println!("Error: {}\n", info);
         exit_qemu(QemuExitCode::Failed);
     }
-    rustos::hlt_loop()
+    rustos::kernel::arch::x86_64::hlt_loop()
 }

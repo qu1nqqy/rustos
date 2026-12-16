@@ -11,27 +11,20 @@ extern crate bootloader as _;
 // крейт alloc (Box, Vec, Rc...) не подключается в no_std автоматически
 extern crate alloc;
 
-pub mod arch;
-pub mod bin;
-pub mod console;
-pub mod drivers;
-pub mod fs;
-pub mod kapi;
-pub mod mm;
-mod proc;
-pub mod shell;
-pub mod task;
-pub mod time;
-pub mod tty;
+pub mod kernel;
+pub mod userland;
 
-pub use arch::x86_64::hlt_loop;
+use kernel::arch::x86_64::hlt_loop;
+#[cfg(test)]
+use kernel::memory;
+use kernel::{arch, drivers, time};
 
 #[cfg(test)]
 use bootloader::{BootInfo, entry_point};
 use core::panic::PanicInfo;
 
 pub fn init() {
-    drivers::serial::init();
+    drivers::serial::uart::init();
     time::init();
     arch::x86_64::init();
 }
@@ -92,15 +85,14 @@ entry_point!(test_kernel_main);
 #[cfg(test)]
 fn test_kernel_main(boot_info: &'static BootInfo) -> ! {
     // init() здесь не вызывается: unit-тесты не меняют состояние CPU,
-    // загрузка GDT/IDT и прерывания проверяются в tests/ (см. testing.md).
+    // загрузка GDT/IDT и прерывания проверяются в tests/ (см. docs/testing.md).
     // Куча нужна коду, который работает с Box, Vec и String
-    mm::record_memory_map(&boot_info.memory_map);
+    memory::record_memory_map(&boot_info.memory_map);
     let phys_mem_offset = x86_64::VirtAddr::new(boot_info.physical_memory_offset);
-    let mut mapper = unsafe { mm::paging::init(phys_mem_offset) };
+    let mut mapper = unsafe { memory::paging::init(phys_mem_offset) };
     let mut frame_allocator =
-        unsafe { mm::paging::BootInfoFrameAllocator::init(&boot_info.memory_map) };
-    mm::allocator::init_heap(&mut mapper, &mut frame_allocator)
-        .expect("heap initialization failed");
+        unsafe { memory::paging::BootInfoFrameAllocator::init(&boot_info.memory_map) };
+    memory::heap::init_heap(&mut mapper, &mut frame_allocator).expect("heap initialization failed");
 
     test_main();
     hlt_loop();
@@ -111,6 +103,3 @@ fn test_kernel_main(boot_info: &'static BootInfo) -> ! {
 fn panic(info: &PanicInfo) -> ! {
     test_panic_handler(info)
 }
-
-#[cfg(test)]
-mod tests;

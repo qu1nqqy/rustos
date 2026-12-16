@@ -22,8 +22,8 @@ use core::pin::Pin;
 use core::sync::atomic::{AtomicBool, Ordering};
 use core::task::{Context, Poll, RawWaker, RawWakerVTable, Waker};
 use futures_util::stream::Stream;
-use rustos::drivers::keyboard;
-use rustos::task::queue::QueueStream;
+use rustos::kernel::drivers::input::ps2::keyboard;
+use rustos::kernel::task::queue::QueueStream;
 use spin::Mutex;
 
 // скан-коды набора 1: отпускание клавиши = код нажатия | 0x80
@@ -44,7 +44,7 @@ fn test_kernel_main(boot_info: &'static BootInfo) -> ! {
     *SCANCODES.lock() = Some(keyboard::scancodes());
 
     test_main();
-    rustos::hlt_loop();
+    rustos::kernel::arch::x86_64::hlt_loop();
 }
 
 #[panic_handler]
