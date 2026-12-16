@@ -3,6 +3,7 @@ name: build
 on:
   push:
     branches: [master, dev]
+    tags: ["v*"]
   pull_request:
     branches: [master]
   workflow_dispatch:
@@ -29,6 +30,26 @@ jobs:
 
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: ${{ github.ref_type == 'tag' && '0' || '1' }}
+
+      - name: Validate release tag
+        if: github.ref_type == 'tag'
+        run: |
+          git merge-base --is-ancestor HEAD origin/master || {
+            echo "Релизный тег должен указывать на коммит из master" >&2
+            exit 1
+          }
+          python3 - <<'PYTHON'
+          import os
+          import tomllib
+          with open("Cargo.toml", "rb") as manifest:
+              version = tomllib.load(manifest)["package"]["version"]
+          expected = f"v{version}"
+          actual = os.environ["GITHUB_REF_NAME"]
+          if actual != expected:
+              raise SystemExit(f"Ожидался тег {expected}, получен {actual}")
+          PYTHON
 
       # версия и компоненты берутся из rust-toolchain.toml
       - name: Install toolchain
@@ -58,8 +79,8 @@ jobs:
 
   release:
     needs: test
-    # релизы только из master, пуши в dev и PR проходят лишь тесты
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    # публикация для пушей в master и проверенных тегов версий
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref_type == 'tag')
     runs-on: ubuntu-latest
     # свой блок permissions заменяет общий целиком, поэтому actions: read повторяется
     permissions:
@@ -95,30 +116,44 @@ jobs:
         run: make release
 
       - name: Collect images
+        id: images
         run: |
-          mkdir dist
-          cp target/x86-rustos/debug/bootimage-rustos.bin   dist/rustos-debug.bin
-          cp target/x86-rustos/release/bootimage-rustos.bin dist/rustos-release.bin
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            tag="$GITHUB_REF_NAME"
+            label="${tag#v}"
+          else
+            tag="build-${GITHUB_SHA::7}"
+            label="$tag"
+          fi
+          prefix="rustos-${label}-x86_64"
+          mkdir -p dist
+          cp target/x86-rustos/debug/bootimage-rustos.bin "dist/${prefix}-debug.bin"
+          cp target/x86-rustos/release/bootimage-rustos.bin "dist/${prefix}-release.bin"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: rustos-${{ github.sha }}
+          name: ${{ steps.images.outputs.prefix }}
           path: dist/*.bin
 
       - name: Publish release
-        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.images.outputs.tag }}
+          PREFIX: ${{ steps.images.outputs.prefix }}
         run: |
-          SHORT_SHA="${GITHUB_SHA::7}"
-          gh release create "build-${SHORT_SHA}" dist/*.bin \
-            --target "$GITHUB_SHA" \
-            --title "build ${SHORT_SHA}" \
-            --notes "Сборка коммита ${GITHUB_SHA}: $(git log -1 --pretty=%s)
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            options=(--verify-tag)
+          else
+            options=(--target "$GITHUB_SHA" --prerelease)
+          fi
+          gh release create "$TAG" dist/*.bin "${options[@]}" \
+            --title "rustos $TAG" \
+            --notes "Сборка коммита ${GITHUB_SHA}.
 
-          Запуск: \`qemu-system-x86_64 -drive format=raw,file=rustos-release.bin\`"
-          echo "tag=build-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          Запуск: \`qemu-system-x86_64 -drive format=raw,file=${PREFIX}-release.bin -serial mon:stdio\`"
 
       # отдельное сообщение о релизе с образами, закрепляется в теме проекта
       - name: Notify release
@@ -128,5 +163,5 @@ jobs:
           token: ${{ secrets.TELEGRAM_TOKEN }}
           chat_id: ${{ secrets.TELEGRAM_CHAT_ID }}
           topic_id: ${{ vars.TELEGRAM_TOPIC_ID }}
-          tag: ${{ steps.publish.outputs.tag }}
+          tag: ${{ steps.images.outputs.tag }}
           files: dist/*.bin
