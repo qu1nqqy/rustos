@@ -133,9 +133,9 @@ fn test_run_prints_command_output() {
     run(shell.run());
     let last = vga::BUFFER_HEIGHT - 1;
     // приглашение с командой, вывод команды, новое приглашение и \n после Ctrl+D
-    assert_eq!(screen_row(last - 3), "rustos$ echo from shell");
+    assert_eq!(screen_row(last - 3), "rustos:~$ echo from shell");
     assert_eq!(screen_row(last - 2), "from shell");
-    assert_eq!(screen_row(last - 1), "rustos$");
+    assert_eq!(screen_row(last - 1), "rustos:~$");
 }
 
 #[test_case]

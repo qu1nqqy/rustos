@@ -84,6 +84,7 @@ fn test_os_release() {
         [
             "NAME=\"rustos\"",
             concat!("VERSION=\"", env!("CARGO_PKG_VERSION"), "\""),
+            concat!("VERSION_ID=", env!("CARGO_PKG_VERSION")),
             "ID=rustos",
             concat!("PRETTY_NAME=\"rustos ", env!("CARGO_PKG_VERSION"), "\""),
         ]
