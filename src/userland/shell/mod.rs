@@ -11,12 +11,8 @@ use crate::kernel::api;
 use crate::kernel::fs;
 use crate::kernel::terminal::console::Console;
 use crate::kernel::terminal::tty::{ReadLine, Tty};
-use alloc::string::String;
+use alloc::{format, string::String};
 use core::fmt;
-
-// TODO: показывать текущий каталог в приглашении, используя ~ для домашнего
-// TODO: читать /etc/hostname и убирать перевод строки через trim_end(), чтобы получить rustos@rustos$
-const PROMPT: &str = "rustos$ ";
 
 pub const STATUS_NOT_FOUND: i32 = 127;
 pub const STATUS_INTERRUPTED: i32 = 130;
@@ -43,8 +39,17 @@ impl Shell {
     }
 
     pub async fn run(&mut self) {
+        let hostname = api::read_to_end("/etc/hostname")
+            .ok()
+            .and_then(|bytes| String::from_utf8(bytes).ok());
+        let hostname = hostname
+            .as_deref()
+            .and_then(|text| text.split_whitespace().next())
+            .unwrap_or(env!("CARGO_PKG_NAME"));
+
         while !self.exit_requested {
-            match self.tty.read_line(PROMPT).await {
+            let prompt = Self::prompt(hostname);
+            match self.tty.read_line(&prompt).await {
                 ReadLine::Line(line) => {
                     self.status = self.execute(&line, &mut Console).await;
                 }
@@ -52,6 +57,37 @@ impl Shell {
                 ReadLine::Eof => break,
             }
         }
+    }
+
+    fn prompt(hostname: &str) -> String {
+        let cwd = api::getcwd().unwrap_or_else(|_| String::from("?"));
+        let path = if cwd == fs::HOME {
+            String::from("~")
+        } else if let Some(subpath) = cwd
+            .strip_prefix(fs::HOME)
+            .filter(|path| path.starts_with('/'))
+        {
+            format!("~{subpath}")
+        } else {
+            cwd
+        };
+
+        // оставляем место для команды даже при длинном имени хоста и пути
+        let host_end = hostname
+            .char_indices()
+            .nth(16)
+            .map_or(hostname.len(), |(index, _)| index);
+        let path_start = path
+            .char_indices()
+            .rev()
+            .nth(19)
+            .map_or(0, |(index, _)| index);
+        let shortened = if path_start == 0 { "" } else { "..." };
+        format!(
+            "{}:{shortened}{}$ ",
+            &hostname[..host_end],
+            &path[path_start..]
+        )
     }
 
     pub fn status(&self) -> i32 {
