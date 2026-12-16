@@ -79,8 +79,8 @@ jobs:
 
   release:
     needs: test
-    # публикация для пушей в master и проверенных тегов версий
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref_type == 'tag')
+    # предварительные сборки из dev, стабильные выпуски по проверенным тегам
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref_type == 'tag')
     runs-on: ubuntu-latest
     # свой блок permissions заменяет общий целиком, поэтому actions: read повторяется
     permissions:
@@ -145,9 +145,9 @@ jobs:
           PREFIX: ${{ steps.images.outputs.prefix }}
         run: |
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            options=(--verify-tag)
+            options=(--verify-tag --latest)
           else
-            options=(--target "$GITHUB_SHA" --prerelease)
+            options=(--target "$GITHUB_SHA" --prerelease --latest=false)
           fi
           gh release create "$TAG" dist/*.bin "${options[@]}" \
             --title "rustos $TAG" \
